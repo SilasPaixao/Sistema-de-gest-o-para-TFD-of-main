@@ -383,18 +383,33 @@ async function startServer() {
     }
 
     const { fullName, contact } = req.body;
-    if (!fullName || !contact) {
-      return res.status(400).json({ error: 'Nome completo e contato são obrigatórios' });
+    if (!fullName?.trim()) {
+      return res.status(400).json({ error: 'O nome completo é obrigatório' });
     }
 
     const newDriver: Driver = {
       id: 'driver-' + Math.random().toString(36).substr(2, 9),
-      fullName,
-      contact
+      fullName: fullName.trim(),
+      contact: String(contact || '').trim()
     };
 
     DatabaseManager.saveDriver(newDriver);
     res.status(201).json(newDriver);
+  });
+
+  app.put('/api/drivers/:id', (req, res) => {
+    const user = getRequestUser(req);
+    if (!user || (user.profile !== 'Administrador' && user.profile !== 'Coordenador')) {
+      return res.status(403).json({ error: 'Permissão negada para editar motoristas' });
+    }
+    const existing = DatabaseManager.getDrivers().find(d => d.id === req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Motorista não encontrado' });
+    const fullName = String(req.body.fullName || '').trim();
+    if (!fullName) return res.status(400).json({ error: 'O nome completo é obrigatório' });
+
+    const updated: Driver = { ...existing, fullName, contact: String(req.body.contact || '').trim() };
+    DatabaseManager.saveDriver(updated);
+    res.json(updated);
   });
 
   // Hospitals endpoints

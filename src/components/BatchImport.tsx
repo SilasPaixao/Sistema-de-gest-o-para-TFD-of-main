@@ -10,9 +10,9 @@ interface Props {
 const CONFIG = {
   drivers: {
     label: 'motoristas',
-    keys: [['nomeCompleto', 'obrigatória'], ['contato', 'obrigatória']],
+    keys: [['nomeCompleto', 'obrigatória'], ['contato', 'opcional']],
     example: [{ nomeCompleto: 'Nome do Motorista', contato: '(00) 00000-0000' }],
-    describe: (d: any) => `${d.fullName} — ${d.contact}`
+    describe: (d: any) => `${d.fullName} — ${d.contact || 'sem contato'}`
   },
   vehicles: {
     label: 'veículos',

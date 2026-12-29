@@ -29,16 +29,18 @@ function parse<T>(data: unknown, build: (o: any, fail: (msg: string) => void) =>
 
 export function parseDrivers(data: unknown, existing: Driver[]): BatchResult<Driver> {
   const seen = new Set(existing.map(d => driverKey(d.fullName, d.contact)));
+  const names = new Set(existing.map(d => normalizeText(d.fullName)));
   return parse(data, (o, fail) => {
     const fullName = text(o.nomeCompleto ?? o.fullName);
     const contact = text(o.contato ?? o.contact);
     if (!fullName) fail('"nomeCompleto" é obrigatório.');
-    if (!contact) fail('"contato" é obrigatório.');
     if (fullName.length > 255 || contact.length > 100) fail('nome ou contato longo demais.');
-    if (fullName && contact) {
+    if (fullName) {
       const key = driverKey(fullName, contact);
-      if (seen.has(key)) fail(`motorista "${fullName}" já cadastrado ou repetido no arquivo.`);
+      // Sem contato não dá para distinguir homônimos: o nome já basta para recusar
+      if (seen.has(key) || (!contact && names.has(normalizeText(fullName)))) fail(`motorista "${fullName}" já cadastrado ou repetido no arquivo.`);
       seen.add(key);
+      names.add(normalizeText(fullName));
     }
     return { id: newId('driver'), fullName, contact };
   });

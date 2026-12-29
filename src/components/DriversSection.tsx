@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { User, Phone, CheckCircle2, AlertCircle, Users, Trash2 } from 'lucide-react';
+import { User, Phone, CheckCircle2, AlertCircle, Users, Trash2, Pencil } from 'lucide-react';
 import { Driver, UserProfile } from '../types.js';
 import ConfirmDialog from './ConfirmDialog.js';
 import BatchImport from './BatchImport.js';
@@ -35,6 +35,31 @@ export default function DriversSection({ currentUserId, userProfile }: DriversSe
   // Form State
   const [fullName, setFullName] = useState('');
   const [contact, setContact] = useState('');
+
+  const [editing, setEditing] = useState<Driver | null>(null);
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editing) return;
+    setError(null);
+    setSuccess(null);
+    try {
+      const response = await fetch(`/api/drivers/${editing.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'x-user-id': currentUserId },
+        body: JSON.stringify(editing)
+      });
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || 'Erro ao editar motorista');
+      }
+      setEditing(null);
+      setSuccess('Motorista atualizado com sucesso!');
+      fetchDrivers();
+    } catch (e: any) {
+      setError(e.message);
+    }
+  };
 
   const isAuthorized = userProfile === 'Administrador' || userProfile === 'Coordenador';
 
@@ -99,8 +124,8 @@ export default function DriversSection({ currentUserId, userProfile }: DriversSe
     setError(null);
     setSuccess(null);
 
-    if (!fullName.trim() || !contact.trim()) {
-      setError('Nome completo e contato são obrigatórios.');
+    if (!fullName.trim()) {
+      setError('O nome completo é obrigatório.');
       return;
     }
 
@@ -192,7 +217,7 @@ export default function DriversSection({ currentUserId, userProfile }: DriversSe
                 {/* Contact */}
                 <div>
                   <label htmlFor="driver-phone" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                    Contato (Telefone/WhatsApp)
+                    Contato (Telefone/WhatsApp) — opcional
                   </label>
                   <div className="relative rounded-md shadow-sm">
                     <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
@@ -201,7 +226,6 @@ export default function DriversSection({ currentUserId, userProfile }: DriversSe
                     <input
                       id="driver-phone"
                       type="text"
-                      required
                       placeholder="Ex: (75) 99999-1234"
                       value={contact}
                       onChange={(e) => setContact(e.target.value)}
@@ -244,13 +268,38 @@ export default function DriversSection({ currentUserId, userProfile }: DriversSe
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {drivers.map((d) => (
                 <div key={d.id} className="bg-white p-5 rounded-2xl border border-slate-150 shadow-sm hover:border-blue-200 hover:shadow-md transition-all duration-200 flex items-center justify-between">
+                  {editing?.id === d.id ? (
+                    <form onSubmit={handleSaveEdit} className="w-full space-y-2">
+                      <input aria-label="Nome do motorista" required value={editing.fullName}
+                        onChange={(e) => setEditing({ ...editing, fullName: e.target.value })}
+                        className="block w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-950" />
+                      <input aria-label="Contato do motorista" placeholder="Contato (opcional)" value={editing.contact}
+                        onChange={(e) => setEditing({ ...editing, contact: e.target.value })}
+                        className="block w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-950" />
+                      <div className="flex gap-3 text-xs font-bold">
+                        <button type="submit" className="text-blue-600">Salvar</button>
+                        <button type="button" onClick={() => setEditing(null)} className="text-slate-500">Cancelar</button>
+                      </div>
+                    </form>
+                  ) : (
+                  <>
                   <div className="space-y-1.5">
                     <h4 className="font-bold text-slate-950 text-base">{d.fullName}</h4>
                     <div className="flex items-center text-slate-500 text-xs font-semibold space-x-1.5">
                       <Phone className="h-3.5 w-3.5 text-blue-500" />
-                      <span>{d.contact}</span>
+                      <span>{d.contact || 'Sem contato'}</span>
                     </div>
                   </div>
+                  <div className="flex items-center">
+                  {isAuthorized && (
+                    <button
+                      onClick={() => setEditing(d)}
+                      className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg"
+                      title="Editar Motorista"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                  )}
                   {userProfile === 'Administrador' && (
                     <button
                       onClick={() => handleDelete(d.id)}
@@ -259,6 +308,9 @@ export default function DriversSection({ currentUserId, userProfile }: DriversSe
                     >
                       <Trash2 className="h-4.5 w-4.5" />
                     </button>
+                  )}
+                  </div>
+                  </>
                   )}
                 </div>
               ))}
