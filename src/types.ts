@@ -16,7 +16,7 @@ export interface User {
   createdAt: string;
 }
 
-export type VehicleType = 'Carro de pequeno porte' | 'Carro de grande porte' | 'Ambulância';
+export type VehicleType = 'Carro de pequeno porte' | 'Carro de grande porte' | 'Passageiro' | 'Micro-ônibus' | 'Ambulância' | 'Ambulância UTI';
 
 export interface Vehicle {
   id: string;

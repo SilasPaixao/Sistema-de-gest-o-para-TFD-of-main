@@ -6,6 +6,7 @@
 import React, { useEffect, useState } from 'react';
 import { ClipboardList, Search, Trash2, Calendar, FileText, CheckCircle2, AlertCircle, Printer, X, Eye, ChevronDown, ChevronUp, Camera, Maximize2, Users, Filter, RotateCcw, Truck, CheckSquare, Fuel, AlertTriangle, DollarSign } from 'lucide-react';
 import { VehicleChecklist, UserProfile, Vehicle } from '../types.js';
+import { isRealPlate } from '../utils/vehicle.js';
 import { getOilMaintenanceStatus } from '../utils/oilChange.js';
 import ConfirmDialog from './ConfirmDialog.js';
 
@@ -391,7 +392,7 @@ export default function ChecklistsSection({ currentUserId, userProfile }: Checkl
             const okCount = items.filter(Boolean).length;
             const pendenteCount = items.length - okCount;
 
-            const matchedVeh = vehicles.find(v => v.id === chk.vehicleId || chk.vehicleModelPlate.includes(v.plate));
+            const matchedVeh = vehicles.find(v => v.id === chk.vehicleId || (isRealPlate(v.plate) && chk.vehicleModelPlate.includes(v.plate)));
             const oilStatus = matchedVeh ? getOilMaintenanceStatus(matchedVeh, checklists) : null;
             const isOilOverdue = Boolean(oilStatus?.isOverdue || chk.oleo === false);
             const kmSinceLastOil = oilStatus?.kmDriven || 0;

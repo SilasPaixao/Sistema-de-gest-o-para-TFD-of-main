@@ -11,6 +11,7 @@ import { DatabaseManager, getTodayString, DbUser } from './server/db.js';
 import { Vehicle, Driver, Hospital, Schedule, HistoryLog, UserProfile, RequestMedicalType, VehicleChecklist } from './src/types.js';
 import { validateCPF, formatCPF } from './src/utils/cpf.js';
 import { parseDrivers, parseVehicles, BatchResult } from './server/batchImport.js';
+import { isAmbulance, isRealPlate } from './src/utils/vehicle.js';
 import { isVehicleBlocked } from './src/utils/regulation.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'fallback-tfd-super-secret-key-12345';
@@ -282,7 +283,7 @@ async function startServer() {
       model: model.trim(),
       brand: brand.trim(),
       maxPassengers: Number(maxPassengers),
-      vagasAcamados: type === 'Ambulância' ? (Number(vagasAcamados) || 1) : undefined,
+      vagasAcamados: isAmbulance(type) ? (Number(vagasAcamados) || 1) : undefined,
       limiteKmTrocaOleo: limiteKmTrocaOleo !== undefined && limiteKmTrocaOleo !== '' ? Number(limiteKmTrocaOleo) : 1000,
       ultimoKmTrocaOleo: ultimoKmTrocaOleo !== undefined && ultimoKmTrocaOleo !== '' ? Number(ultimoKmTrocaOleo) : 0,
       dataUltimaTrocaOleo: new Date().toISOString(),
@@ -319,7 +320,7 @@ async function startServer() {
       model: model ? model.trim() : existing.model,
       brand: brand ? brand.trim() : existing.brand,
       maxPassengers: maxPassengers !== undefined ? Number(maxPassengers) : existing.maxPassengers,
-      vagasAcamados: (type || existing.type) === 'Ambulância' ? (vagasAcamados !== undefined ? Number(vagasAcamados) : (existing.vagasAcamados || 1)) : undefined,
+      vagasAcamados: isAmbulance(type || existing.type) ? (vagasAcamados !== undefined ? Number(vagasAcamados) : (existing.vagasAcamados || 1)) : undefined,
       limiteKmTrocaOleo: limiteKmTrocaOleo !== undefined && limiteKmTrocaOleo !== '' ? Number(limiteKmTrocaOleo) : existing.limiteKmTrocaOleo,
       ultimoKmTrocaOleo: parsedUltimoKm,
       dataUltimaTrocaOleo: kmChanged ? new Date().toISOString() : (existing.dataUltimaTrocaOleo || new Date().toISOString()),
@@ -345,7 +346,7 @@ async function startServer() {
     }
 
     // Set dataUltimaTrocaOleo to current timestamp and reference KM
-    const checklists = DatabaseManager.getChecklists().filter(c => c.vehicleId === vehicleId || (c.vehicleModelPlate && existing.plate && c.vehicleModelPlate.includes(existing.plate)));
+    const checklists = DatabaseManager.getChecklists().filter(c => c.vehicleId === vehicleId || (c.vehicleModelPlate && isRealPlate(existing.plate) && c.vehicleModelPlate.includes(existing.plate)));
     const maxChecklistKm = checklists.reduce((max, c) => Math.max(max, Number(c.finalKm) || 0), 0);
     const newOilChangeKm = req.body.km !== undefined && req.body.km !== '' ? Number(req.body.km) : (maxChecklistKm > (existing.ultimoKmTrocaOleo || 0) ? maxChecklistKm : (existing.ultimoKmTrocaOleo || 0));
 
@@ -797,10 +798,10 @@ async function startServer() {
 
     // Bedridden checks
     if (isBedridden) {
-      if (vehicle.type !== 'Ambulância') {
+      if (!isAmbulance(vehicle.type)) {
         return res.status(400).json({ error: 'Apenas ambulâncias possuem suporte para transporte de pacientes acamados. Por favor, selecione uma ambulância como veículo de ida.' });
       }
-      if (finalReturnVehicleId !== vehicleId && returnVehicle.type !== 'Ambulância') {
+      if (finalReturnVehicleId !== vehicleId && !isAmbulance(returnVehicle.type)) {
         return res.status(400).json({ error: 'O veículo de volta selecionado deve ser uma ambulância para transportar paciente acamado.' });
       }
 
@@ -973,10 +974,10 @@ async function startServer() {
 
     // Bedridden checks
     if (isBedridden && !releasedAt) {
-      if (vehicle.type !== 'Ambulância') {
+      if (!isAmbulance(vehicle.type)) {
         return res.status(400).json({ error: 'Apenas ambulâncias possuem suporte para transporte de pacientes acamados. Por favor, selecione uma ambulância como veículo de ida.' });
       }
-      if (finalReturnVehicleId !== vehicleId && returnVehicle.type !== 'Ambulância') {
+      if (finalReturnVehicleId !== vehicleId && !isAmbulance(returnVehicle.type)) {
         return res.status(400).json({ error: 'O veículo de volta selecionado deve ser uma ambulância para transportar paciente acamado.' });
       }
 

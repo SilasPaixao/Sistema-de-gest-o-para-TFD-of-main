@@ -6,6 +6,7 @@
 import React, { useState, useEffect } from 'react';
 import { Car, Fuel, Tag, Settings2, Users2, AlertCircle, Sparkles, CheckCircle2, Trash2, Pencil, X } from 'lucide-react';
 import { Vehicle, VehicleType, UserProfile, VehicleChecklist } from '../types.js';
+import { isAmbulance, VEHICLE_TYPES } from '../utils/vehicle.js';
 import { getOilMaintenanceStatus } from '../utils/oilChange.js';
 import ConfirmDialog from './ConfirmDialog.js';
 import BatchImport from './BatchImport.js';
@@ -89,7 +90,7 @@ export default function VehiclesSection({ currentUserId, userProfile }: Vehicles
           model: editModel.trim(),
           brand: editBrand.trim(),
           maxPassengers: Number(editMaxPassengers),
-          vagasAcamados: editType === 'Ambulância' ? (Number(editVagasAcamados) || 1) : undefined,
+          vagasAcamados: isAmbulance(editType) ? (Number(editVagasAcamados) || 1) : undefined,
           limiteKmTrocaOleo: Number(editLimiteKmTrocaOleo) || 1000,
           ultimoKmTrocaOleo: editUltimoKmTrocaOleo === '' ? 0 : Number(editUltimoKmTrocaOleo)
         })
@@ -149,7 +150,7 @@ export default function VehiclesSection({ currentUserId, userProfile }: Vehicles
     setError(null);
     setSuccess(null);
 
-    if (!plate || !model || !brand || maxPassengers <= 0 || (type === 'Ambulância' && vagasAcamados <= 0)) {
+    if (!plate || !model || !brand || maxPassengers <= 0 || (isAmbulance(type) && vagasAcamados <= 0)) {
       setError('Favor preencher todos os campos do veículo com valores válidos.');
       return;
     }
@@ -167,7 +168,7 @@ export default function VehiclesSection({ currentUserId, userProfile }: Vehicles
           model: model.trim(),
           brand: brand.trim(),
           maxPassengers,
-          vagasAcamados: type === 'Ambulância' ? vagasAcamados : undefined,
+          vagasAcamados: isAmbulance(type) ? vagasAcamados : undefined,
           limiteKmTrocaOleo: Number(limiteKmTrocaOleo) || 1000,
           ultimoKmTrocaOleo: ultimoKmTrocaOleo === '' ? 0 : Number(ultimoKmTrocaOleo)
         })
@@ -199,7 +200,7 @@ export default function VehiclesSection({ currentUserId, userProfile }: Vehicles
     setType(newType);
     if (newType === 'Carro de pequeno porte') setMaxPassengers(4);
     else if (newType === 'Carro de grande porte') setMaxPassengers(15);
-    else if (newType === 'Ambulância') {
+    else if (isAmbulance(newType)) {
       setMaxPassengers(2);
       setVagasAcamados(1);
     }
@@ -308,7 +309,7 @@ export default function VehiclesSection({ currentUserId, userProfile }: Vehicles
                     Tipo de Veículo
                   </label>
                   <div className="grid grid-cols-1 gap-2">
-                    {(['Carro de pequeno porte', 'Carro de grande porte', 'Ambulância'] as VehicleType[]).map((vType) => (
+                    {VEHICLE_TYPES.map((vType) => (
                       <button
                         key={vType}
                         type="button"
@@ -321,7 +322,7 @@ export default function VehiclesSection({ currentUserId, userProfile }: Vehicles
                       >
                         <span>{vType}</span>
                         <span className="text-[10px] font-mono text-slate-500">
-                          {vType === 'Carro de pequeno porte' ? 'Até 4 pass.' : vType === 'Carro de grande porte' ? 'Até 15 pass.' : 'Ambulatório'}
+                          {vType === 'Carro de pequeno porte' ? 'Até 4 pass.' : vType === 'Carro de grande porte' ? 'Até 15 pass.' : isAmbulance(vType) ? 'Ambulatório' : 'Transporte'}
                         </span>
                       </button>
                     ))}
@@ -394,7 +395,7 @@ export default function VehiclesSection({ currentUserId, userProfile }: Vehicles
                 </div>
 
                 {/* Vagas para Acamados (Ambulâncias) */}
-                {type === 'Ambulância' && (
+                {isAmbulance(type) && (
                   <div className="bg-rose-50/70 p-3.5 rounded-2xl border border-rose-200 space-y-1.5 animate-fadeIn">
                     <label htmlFor="veh-bedridden-capacity" className="block text-xs font-extrabold text-rose-900 uppercase tracking-wider">
                       Vagas na Ambulância para Pacientes Acamados (Macas/Leitos)
@@ -487,7 +488,7 @@ export default function VehiclesSection({ currentUserId, userProfile }: Vehicles
                     <div className="flex justify-between items-start">
                       <div>
                         <span className={`inline-block px-2.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
-                          v.type === 'Ambulância' ? 'bg-rose-100 text-rose-800' :
+                          isAmbulance(v.type) ? 'bg-rose-100 text-rose-800' :
                           v.type === 'Carro de grande porte' ? 'bg-indigo-100 text-indigo-800' :
                           'bg-slate-100 text-slate-800'
                         }`}>
@@ -529,7 +530,7 @@ export default function VehiclesSection({ currentUserId, userProfile }: Vehicles
                         <Users2 className="h-4 w-4 text-blue-500 shrink-0" />
                         <span>Capacidade Geral: <strong>{v.maxPassengers} passageiro(s)</strong></span>
                       </div>
-                      {v.type === 'Ambulância' && (
+                      {isAmbulance(v.type) && (
                         <div className="flex items-center text-rose-800 text-xs gap-2 font-bold bg-rose-50 p-2 rounded-lg border border-rose-200">
                           <span className="text-base">🛏️</span>
                           <span>Vagas para Acamados: <strong>{v.vagasAcamados ?? 1} maca(s)/leito(s)</strong></span>
@@ -664,16 +665,14 @@ export default function VehiclesSection({ currentUserId, userProfile }: Vehicles
                     setEditType(newT);
                     if (newT === 'Carro de pequeno porte') setEditMaxPassengers(4);
                     else if (newT === 'Carro de grande porte') setEditMaxPassengers(15);
-                    else if (newT === 'Ambulância') {
+                    else if (isAmbulance(newT)) {
                       setEditMaxPassengers(2);
                       setEditVagasAcamados(1);
                     }
                   }}
                   className="block w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-950 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
-                  <option value="Carro de pequeno porte">Carro de pequeno porte (Passeio / Spin)</option>
-                  <option value="Carro de grande porte">Carro de grande porte (Van / Micro-ônibus)</option>
-                  <option value="Ambulância">Ambulância (Com macas e suporte)</option>
+                  {VEHICLE_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
                 </select>
               </div>
 
@@ -684,7 +683,6 @@ export default function VehiclesSection({ currentUserId, userProfile }: Vehicles
                   </label>
                   <input
                     type="text"
-                    required
                     value={editPlate}
                     onChange={(e) => setEditPlate(e.target.value)}
                     className="block w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-950 font-mono font-bold text-sm uppercase focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -714,7 +712,6 @@ export default function VehiclesSection({ currentUserId, userProfile }: Vehicles
                   </label>
                   <input
                     type="text"
-                    required
                     value={editBrand}
                     onChange={(e) => setEditBrand(e.target.value)}
                     className="block w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-950 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -727,7 +724,6 @@ export default function VehiclesSection({ currentUserId, userProfile }: Vehicles
                   </label>
                   <input
                     type="text"
-                    required
                     value={editModel}
                     onChange={(e) => setEditModel(e.target.value)}
                     className="block w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-950 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -735,7 +731,7 @@ export default function VehiclesSection({ currentUserId, userProfile }: Vehicles
                 </div>
               </div>
 
-              {editType === 'Ambulância' && (
+              {isAmbulance(editType) && (
                 <div className="bg-rose-50/70 p-3 rounded-xl border border-rose-200">
                   <label className="block text-xs font-bold text-rose-900 uppercase tracking-wider mb-1">
                     🛏️ Vagas para Acamados (Macas/Leitos)

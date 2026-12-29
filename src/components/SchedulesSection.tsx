@@ -6,6 +6,7 @@
 import React, { useState, useEffect } from 'react';
 import { Calendar, User, Truck, Landmark, ClipboardList, ShieldAlert, BadgeInfo, CheckCircle, FileText, AlertTriangle, Plus, Edit, CornerDownLeft, Eye, ShieldCheck, Clock, AlertCircle, Printer, X, ExternalLink, Trash2 } from 'lucide-react';
 import { Schedule, Vehicle, Hospital, RequestMedicalType, User as UserType, HistoryLog, Driver } from '../types.js';
+import { isAmbulance } from '../utils/vehicle.js';
 import { normalizeText } from '../lib/normalize.js';
 import { formatCPF, validateCPF } from '../utils/cpf.js';
 import ConfirmDialog from './ConfirmDialog.js';
@@ -732,7 +733,7 @@ export default function SchedulesSection({ currentUser, onOpenHospitals }: Sched
 
                   {isBedridden && (() => {
                     const selVeh = vehicles.find(v => v.id === vehicleId);
-                    if (selVeh && selVeh.type !== 'Ambulância') {
+                    if (selVeh && !isAmbulance(selVeh.type)) {
                       return (
                         <div className="mt-2.5 p-2.5 bg-rose-100 border border-rose-300 rounded-xl text-xs text-rose-900 flex items-center space-x-2">
                           <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
@@ -942,7 +943,7 @@ export default function SchedulesSection({ currentUser, onOpenHospitals }: Sched
                               <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${isFull ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
                                 Geral: {count}/{v.maxPassengers} {isFull ? '(LOTADO)' : ''}
                               </span>
-                              {v.type === 'Ambulância' && (
+                              {isAmbulance(v.type) && (
                                 <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${isBedriddenFull ? 'bg-rose-200 text-rose-900 border border-rose-300' : 'bg-rose-100 text-rose-800 border border-rose-200'}`}>
                                   🛏️ Acamados: {bedriddenCount}/{bedriddenCap} {isBedriddenFull ? '(SEM VAGAS)' : ''}
                                 </span>
@@ -965,7 +966,7 @@ export default function SchedulesSection({ currentUser, onOpenHospitals }: Sched
                         </option>
                         {vehicles.map((v) => (
                           <option key={v.id} value={v.id}>
-                            {v.type === 'Ambulância' ? '🚑 ' : ''}{v.brand} {v.model} ({v.plate}) {startDate && isVehicleBlocked(schedules, v.id, startDate, editingScheduleId) ? ' — INDISPONÍVEL' : ''} — Cap: {v.maxPassengers} pass.{v.type === 'Ambulância' ? ` | 🛏️ ${v.vagasAcamados ?? 1} vaga(s) acamados` : ''}
+                            {isAmbulance(v.type) ? '🚑 ' : ''}{v.brand} {v.model} ({v.plate}) {startDate && isVehicleBlocked(schedules, v.id, startDate, editingScheduleId) ? ' — INDISPONÍVEL' : ''} — Cap: {v.maxPassengers} pass.{isAmbulance(v.type) ? ` | 🛏️ ${v.vagasAcamados ?? 1} vaga(s) acamados` : ''}
                           </option>
                         ))}
                       </select>
@@ -1036,7 +1037,7 @@ export default function SchedulesSection({ currentUser, onOpenHospitals }: Sched
                                   <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${isFull ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
                                     Geral Volta: {count}/{v.maxPassengers} {isFull ? '(LOTADO)' : ''}
                                   </span>
-                                  {v.type === 'Ambulância' && (
+                                  {isAmbulance(v.type) && (
                                     <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${isBedriddenFull ? 'bg-rose-200 text-rose-900 border border-rose-300' : 'bg-rose-100 text-rose-800 border border-rose-200'}`}>
                                       🛏️ Acamados Volta: {bedriddenCount}/{bedriddenCap} {isBedriddenFull ? '(SEM VAGAS)' : ''}
                                     </span>
@@ -1055,7 +1056,7 @@ export default function SchedulesSection({ currentUser, onOpenHospitals }: Sched
                             <option value="">Selecione o veículo para volta...</option>
                             {vehicles.map((v) => (
                               <option key={v.id} value={v.id}>
-                                {v.type === 'Ambulância' ? '🚑 ' : ''}{v.brand} {v.model} ({v.plate}) {startDate && isVehicleBlocked(schedules, v.id, startDate, editingScheduleId) ? ' — INDISPONÍVEL' : ''} — Cap: {v.maxPassengers} pass.{v.type === 'Ambulância' ? ` | 🛏️ ${v.vagasAcamados ?? 1} vaga(s) acamados` : ''}
+                                {isAmbulance(v.type) ? '🚑 ' : ''}{v.brand} {v.model} ({v.plate}) {startDate && isVehicleBlocked(schedules, v.id, startDate, editingScheduleId) ? ' — INDISPONÍVEL' : ''} — Cap: {v.maxPassengers} pass.{isAmbulance(v.type) ? ` | 🛏️ ${v.vagasAcamados ?? 1} vaga(s) acamados` : ''}
                               </option>
                             ))}
                           </select>

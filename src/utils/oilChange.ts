@@ -1,3 +1,4 @@
+import { isRealPlate } from './vehicle.js';
 import { Vehicle, VehicleChecklist } from '../types.js';
 
 /**
@@ -9,7 +10,7 @@ export function getKmDrivenSinceLastOil(vehicle: Vehicle, checklists: VehicleChe
 
   const vehChecklists = checklists.filter(c => 
     (c.vehicleId && c.vehicleId === vehicle.id) || 
-    (!c.vehicleId && c.vehicleModelPlate && vehicle.plate && c.vehicleModelPlate.toUpperCase().includes(vehicle.plate.toUpperCase()))
+    (!c.vehicleId && c.vehicleModelPlate && isRealPlate(vehicle.plate) && c.vehicleModelPlate.toUpperCase().includes(vehicle.plate.toUpperCase()))
   );
 
   if (vehicle.dataUltimaTrocaOleo) {

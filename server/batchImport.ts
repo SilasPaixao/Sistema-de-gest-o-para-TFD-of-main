@@ -1,8 +1,8 @@
-import { Driver, Vehicle, VehicleType } from '../src/types.js';
+import { Driver, Vehicle } from '../src/types.js';
+import { VEHICLE_TYPES, isAmbulance, isRealPlate } from '../src/utils/vehicle.js';
 import { normalizeText } from '../src/lib/normalize.js';
 
 const MAX_ITEMS = 500;
-const TYPES: VehicleType[] = ['Carro de pequeno porte', 'Carro de grande porte', 'Ambulância'];
 const newId = (prefix: string) => `${prefix}-${Math.random().toString(36).slice(2, 11)}`;
 const text = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '');
 const plateKey = (p: string) => p.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -44,40 +44,32 @@ export function parseDrivers(data: unknown, existing: Driver[]): BatchResult<Dri
   });
 }
 
+// Dados faltantes ou fora do padrão não barram o lote: são completados depois na edição do veículo.
 export function parseVehicles(data: unknown, existing: Vehicle[], userName?: string): BatchResult<Vehicle> {
   const seen = new Set(existing.map(v => plateKey(v.plate)));
   return parse(data, (o, fail) => {
-    const num = (v: unknown, field: string, fallback: number | undefined, min: number, max: number) => {
-      if (v === undefined || v === null || v === '') {
-        if (fallback === undefined) fail(`"${field}" é obrigatório.`);
-        return fallback ?? 0;
-      }
+    const num = (v: unknown, fallback: number) => {
       const n = Number(v);
-      if (!Number.isInteger(n) || n < min || n > max) fail(`"${field}" deve ser um número inteiro entre ${min} e ${max}.`);
-      return n;
+      return v !== '' && v !== null && Number.isInteger(n) && n >= 0 && n <= 10000000 ? n : fallback;
     };
     const rawType = normalizeText(text(o.tipo ?? o.type));
-    const type = TYPES.find(t => normalizeText(t) === rawType);
-    if (!type) fail(`"tipo" deve ser um destes: ${TYPES.join(', ')}.`);
-    const plate = text(o.placa ?? o.plate).toUpperCase();
-    const model = text(o.modelo ?? o.model);
-    const brand = text(o.marca ?? o.brand);
-    if (!plate) fail('"placa" é obrigatória.');
-    if (!model) fail('"modelo" é obrigatório.');
-    if (!brand) fail('"marca" é obrigatória.');
-    if (plate.length > 50 || model.length > 255 || brand.length > 255) fail('placa, modelo ou marca longos demais.');
-    if (plate) {
+    const type = VEHICLE_TYPES.find(t => normalizeText(t) === rawType) ?? 'Passageiro';
+    const plate = text(o.placa ?? o.plate).slice(0, 50);
+    // Só placas reais não podem repetir (evita carregar o mesmo veículo duas vezes)
+    if (isRealPlate(plate)) {
       if (seen.has(plateKey(plate))) fail(`placa "${plate}" já cadastrada ou repetida no arquivo.`);
       seen.add(plateKey(plate));
     }
     return {
       id: newId('vehicle'),
-      type: type as VehicleType,
-      plate, model, brand,
-      maxPassengers: num(o.capacidade ?? o.maxPassengers, 'capacidade', undefined, 1, 99),
-      vagasAcamados: type === 'Ambulância' ? num(o.vagasAcamados, 'vagasAcamados', 1, 1, 20) : undefined,
-      limiteKmTrocaOleo: num(o.limiteKmTrocaOleo, 'limiteKmTrocaOleo', 1000, 1, 1000000),
-      ultimoKmTrocaOleo: num(o.ultimoKmTrocaOleo, 'ultimoKmTrocaOleo', 0, 0, 10000000),
+      type,
+      plate: isRealPlate(plate) ? plate.toUpperCase() : plate,
+      model: text(o.modelo ?? o.model).slice(0, 255),
+      brand: text(o.marca ?? o.brand).slice(0, 255),
+      maxPassengers: num(o.capacidade ?? o.maxPassengers, 0),
+      vagasAcamados: isAmbulance(type) ? num(o.vagasAcamados, 1) : undefined,
+      limiteKmTrocaOleo: num(o.limiteKmTrocaOleo, 1000) || 1000,
+      ultimoKmTrocaOleo: num(o.ultimoKmTrocaOleo, 0),
       dataUltimaTrocaOleo: new Date().toISOString(),
       registradoPorTrocaOleo: userName
     };

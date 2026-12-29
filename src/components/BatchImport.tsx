@@ -17,17 +17,17 @@ const CONFIG = {
   vehicles: {
     label: 'veículos',
     keys: [
-      ['tipo', 'obrigatória: Carro de pequeno porte, Carro de grande porte ou Ambulância'],
-      ['placa', 'obrigatória, sem repetir'],
-      ['modelo', 'obrigatória'],
-      ['marca', 'obrigatória'],
-      ['capacidade', 'obrigatória: passageiros, de 1 a 99'],
-      ['vagasAcamados', 'opcional, só ambulância (padrão 1)'],
-      ['limiteKmTrocaOleo', 'opcional (padrão 1000)'],
-      ['ultimoKmTrocaOleo', 'opcional (padrão 0)']
+      ['tipo', 'Carro de pequeno porte, Carro de grande porte, Passageiro, Micro-ônibus, Ambulância ou Ambulância UTI (vazio: Passageiro)'],
+      ['placa', 'pode ficar vazia; placas reais não podem repetir'],
+      ['modelo', 'pode ficar vazio'],
+      ['marca', 'pode ficar vazia'],
+      ['capacidade', 'sem ela, o veículo fica sem vagas até ser preenchida'],
+      ['vagasAcamados', 'só ambulâncias (padrão 1)'],
+      ['limiteKmTrocaOleo', 'padrão 1000'],
+      ['ultimoKmTrocaOleo', 'padrão 0']
     ],
     example: [{ tipo: 'Ambulância', placa: 'ABC1D23', modelo: 'Sprinter', marca: 'Mercedes-Benz', capacidade: 4, vagasAcamados: 1, limiteKmTrocaOleo: 10000, ultimoKmTrocaOleo: 0 }],
-    describe: (v: any) => `${v.plate} — ${v.brand} ${v.model} (${v.type}, ${v.maxPassengers} lugares)`
+    describe: (v: any) => `${v.plate || 'sem placa'} — ${v.brand} ${v.model} (${v.type}, ${v.maxPassengers} lugares)`
   }
 };
 
