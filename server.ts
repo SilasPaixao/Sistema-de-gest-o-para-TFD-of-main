@@ -10,6 +10,7 @@ import jwt from 'jsonwebtoken';
 import { DatabaseManager, getTodayString, DbUser } from './server/db.js';
 import { Vehicle, Driver, Hospital, Schedule, HistoryLog, UserProfile, RequestMedicalType, VehicleChecklist } from './src/types.js';
 import { validateCPF, formatCPF } from './src/utils/cpf.js';
+import { parseDrivers, parseVehicles, BatchResult } from './server/batchImport.js';
 import { isVehicleBlocked } from './src/utils/regulation.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'fallback-tfd-super-secret-key-12345';
@@ -235,6 +236,23 @@ async function startServer() {
     DatabaseManager.saveUser(targetUser);
     res.json({ message: 'Solicitação rejeitada com sucesso' });
   });
+
+  // Carregamento em lote. Com ?preview=1 só confere; sem ele, grava tudo ou nada.
+  const registerBatch = <T,>(path: string, parseBatch: (body: unknown, user: DbUser) => BatchResult<T>, save: (item: T) => void) => {
+    app.post(path, (req, res) => {
+      const user = getRequestUser(req);
+      if (!user || (user.profile !== 'Administrador' && user.profile !== 'Coordenador')) {
+        return res.status(403).json({ error: 'Permissão negada para carregar em lote' });
+      }
+      const { items, errors } = parseBatch(req.body, user);
+      if (req.query.preview) return res.json({ items, errors });
+      if (errors.length) return res.status(400).json({ error: 'Nada foi gravado. Corrija o arquivo.', errors });
+      items.forEach(save);
+      res.status(201).json({ items, errors });
+    });
+  };
+  registerBatch('/api/drivers/import', body => parseDrivers(body, DatabaseManager.getDrivers()), d => DatabaseManager.saveDriver(d));
+  registerBatch('/api/vehicles/import', (body, user) => parseVehicles(body, DatabaseManager.getVehicles(), user.name), v => DatabaseManager.saveVehicle(v));
 
   // Vehicles endpoints
   app.get('/api/vehicles', (req, res) => {

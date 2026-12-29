@@ -265,6 +265,7 @@ export class DatabaseManager {
               ALTER TABLE tfd_schedules ADD COLUMN IF NOT EXISTS vehicle_unavailable BOOLEAN DEFAULT FALSE;
               ALTER TABLE tfd_schedules ADD COLUMN IF NOT EXISTS vehicle_released_at VARCHAR(255);
               ALTER TABLE tfd_schedules ADD COLUMN IF NOT EXISTS is_bedridden BOOLEAN DEFAULT FALSE;
+              ALTER TABLE tfd_vehicles ADD COLUMN IF NOT EXISTS vagas_acamados INTEGER;
               ALTER TABLE tfd_vehicles ADD COLUMN IF NOT EXISTS limite_km_troca_oleo INTEGER;
               ALTER TABLE tfd_vehicles ADD COLUMN IF NOT EXISTS ultimo_km_troca_oleo INTEGER;
               ALTER TABLE tfd_vehicles ADD COLUMN IF NOT EXISTS data_ultima_troca_oleo VARCHAR(255);
@@ -390,9 +391,9 @@ export class DatabaseManager {
               }
               for (const v of dbState.vehicles) {
                 await dbPool.query(
-                  `INSERT INTO tfd_vehicles (id, type, plate, model, brand, max_passengers, limite_km_troca_oleo, ultimo_km_troca_oleo, data_ultima_troca_oleo, registrado_por_troca_oleo)
-                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING`,
-                  [v.id, v.type, v.plate, v.model, v.brand, v.maxPassengers, v.limiteKmTrocaOleo || null, v.ultimoKmTrocaOleo ?? 0, v.dataUltimaTrocaOleo || null, v.registradoPorTrocaOleo || null]
+                  `INSERT INTO tfd_vehicles (id, type, plate, model, brand, max_passengers, limite_km_troca_oleo, ultimo_km_troca_oleo, data_ultima_troca_oleo, registrado_por_troca_oleo, vagas_acamados)
+                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT DO NOTHING`,
+                  [v.id, v.type, v.plate, v.model, v.brand, v.maxPassengers, v.limiteKmTrocaOleo || null, v.ultimoKmTrocaOleo ?? 0, v.dataUltimaTrocaOleo || null, v.registradoPorTrocaOleo || null, v.vagasAcamados ?? null]
                 );
               }
               for (const d of dbState.drivers) {
@@ -776,8 +777,8 @@ export class DatabaseManager {
 
     if (pool) {
       pool.query(
-        `INSERT INTO tfd_vehicles (id, type, plate, model, brand, max_passengers, limite_km_troca_oleo, ultimo_km_troca_oleo, data_ultima_troca_oleo, registrado_por_troca_oleo)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        `INSERT INTO tfd_vehicles (id, type, plate, model, brand, max_passengers, limite_km_troca_oleo, ultimo_km_troca_oleo, data_ultima_troca_oleo, registrado_por_troca_oleo, vagas_acamados)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
          ON CONFLICT (id) DO UPDATE SET
            type = EXCLUDED.type,
            plate = EXCLUDED.plate,
@@ -787,8 +788,9 @@ export class DatabaseManager {
            limite_km_troca_oleo = EXCLUDED.limite_km_troca_oleo,
            ultimo_km_troca_oleo = EXCLUDED.ultimo_km_troca_oleo,
            data_ultima_troca_oleo = EXCLUDED.data_ultima_troca_oleo,
-           registrado_por_troca_oleo = EXCLUDED.registrado_por_troca_oleo`,
-        [vehicle.id, vehicle.type, vehicle.plate, vehicle.model, vehicle.brand, vehicle.maxPassengers, vehicle.limiteKmTrocaOleo || null, vehicle.ultimoKmTrocaOleo ?? 0, vehicle.dataUltimaTrocaOleo || null, vehicle.registradoPorTrocaOleo || null]
+           registrado_por_troca_oleo = EXCLUDED.registrado_por_troca_oleo,
+           vagas_acamados = EXCLUDED.vagas_acamados`,
+        [vehicle.id, vehicle.type, vehicle.plate, vehicle.model, vehicle.brand, vehicle.maxPassengers, vehicle.limiteKmTrocaOleo || null, vehicle.ultimoKmTrocaOleo ?? 0, vehicle.dataUltimaTrocaOleo || null, vehicle.registradoPorTrocaOleo || null, vehicle.vagasAcamados ?? null]
       ).catch(e => console.error('PostgreSQL saveVehicle failed:', e));
     } else {
       this.syncToFile();

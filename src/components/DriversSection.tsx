@@ -7,6 +7,7 @@ import React, { useState, useEffect } from 'react';
 import { User, Phone, CheckCircle2, AlertCircle, Users, Trash2 } from 'lucide-react';
 import { Driver, UserProfile } from '../types.js';
 import ConfirmDialog from './ConfirmDialog.js';
+import BatchImport from './BatchImport.js';
 
 interface DriversSectionProps {
   currentUserId: string;
@@ -217,6 +218,8 @@ export default function DriversSection({ currentUserId, userProfile }: DriversSe
                   Cadastrar Motorista
                 </button>
               </form>
+
+              <BatchImport kind="drivers" userId={currentUserId} onImported={fetchDrivers} />
             </div>
           ) : (
             <div className="bg-slate-50 p-6 rounded-2xl border border-dashed border-slate-200 text-center text-slate-500 space-y-2">

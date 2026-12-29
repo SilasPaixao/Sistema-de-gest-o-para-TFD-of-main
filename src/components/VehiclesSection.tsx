@@ -8,6 +8,7 @@ import { Car, Fuel, Tag, Settings2, Users2, AlertCircle, Sparkles, CheckCircle2,
 import { Vehicle, VehicleType, UserProfile, VehicleChecklist } from '../types.js';
 import { getOilMaintenanceStatus } from '../utils/oilChange.js';
 import ConfirmDialog from './ConfirmDialog.js';
+import BatchImport from './BatchImport.js';
 
 interface VehiclesSectionProps {
   currentUserId: string;
@@ -456,6 +457,8 @@ export default function VehiclesSection({ currentUserId, userProfile }: Vehicles
                   Cadastrar Veículo
                 </button>
               </form>
+
+              <BatchImport kind="vehicles" userId={currentUserId} onImported={fetchVehicles} />
             </div>
           ) : (
             <div className="bg-slate-50 p-6 rounded-2xl border border-dashed border-slate-200 text-center text-slate-500 space-y-2">
