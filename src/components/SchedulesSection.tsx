@@ -14,10 +14,9 @@ import { todayISO, isVehicleBlocked } from '../utils/regulation.js';
 
 interface SchedulesSectionProps {
   currentUser: UserType;
-  onOpenHospitals: () => void; // call callback to redirect to hopitals tab if user clicks "adicionar hospital"
 }
 
-export default function SchedulesSection({ currentUser, onOpenHospitals }: SchedulesSectionProps) {
+export default function SchedulesSection({ currentUser }: SchedulesSectionProps) {
   // Global States
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
@@ -43,7 +42,6 @@ export default function SchedulesSection({ currentUser, onOpenHospitals }: Sched
   const [useDifferentReturnVehicle, setUseDifferentReturnVehicle] = useState(false);
   const [currentCalendarMonth, setCurrentCalendarMonth] = useState(new Date());
   const [hospitalSearch, setHospitalSearch] = useState('');
-  const [selectedHospitalId, setSelectedHospitalId] = useState('');
   const [requestType, setRequestType] = useState<RequestMedicalType>('Consulta/Exame');
   const [recurrentTypeDetails, setRecurrentTypeDetails] = useState('Quimioterapia');
   const [companionName, setCompanionName] = useState('');
@@ -152,19 +150,6 @@ export default function SchedulesSection({ currentUser, onOpenHospitals }: Sched
     checkGlobalOccupancy();
   }, [startDate, currentUser.id]);
 
-  // Hospital query normalization search
-  const filteredHospitals = hospitals.filter((h) => {
-    if (!hospitalSearch.trim()) return false;
-    const normalizedQuery = normalizeText(hospitalSearch);
-    const normalizedName = normalizeText(h.name);
-    return normalizedName.includes(normalizedQuery);
-  });
-
-  const handleSelectHospital = (h: Hospital) => {
-    setSelectedHospitalId(h.id);
-    setHospitalSearch(h.name);
-  };
-
   const handleFormReset = () => {
     setPatientName('');
     setPatientCpf('');
@@ -179,7 +164,6 @@ export default function SchedulesSection({ currentUser, onOpenHospitals }: Sched
     setReturnDriverId('');
     setUseDifferentReturnVehicle(false);
     setHospitalSearch('');
-    setSelectedHospitalId('');
     setRequestType('Consulta/Exame');
     setRecurrentTypeDetails('Quimioterapia');
     setCompanionName('');
@@ -196,7 +180,7 @@ export default function SchedulesSection({ currentUser, onOpenHospitals }: Sched
     setError(null);
     setSuccess(null);
 
-    if (!patientName.trim() || !startDate || !vehicleId || !selectedHospitalId || !requestType) {
+    if (!patientName.trim() || !startDate || !vehicleId || !hospitalSearch.trim() || !requestType) {
       setError('Por favor, preencha o nome do paciente, a data, o veículo e o hospital.');
       return;
     }
@@ -219,13 +203,13 @@ export default function SchedulesSection({ currentUser, onOpenHospitals }: Sched
         startDate,
         endDate: startDate,
         tripType,
-        originHospitalId: tripType === 'regulacao' ? originHospitalId : undefined,
+        originHospitalId: tripType === 'regulacao' ? originHospitalId.trim() : undefined,
         vehicleUnavailable: tripType === 'regulacao' && vehicleUnavailable && canBlockVehicle,
         vehicleId,
         returnVehicleId: useDifferentReturnVehicle && returnVehicleId ? returnVehicleId : undefined,
         driverId: driverId || undefined,
         returnDriverId: driverId || undefined,
-        hospitalId: selectedHospitalId,
+        hospitalId: hospitalSearch.trim(),
         requestType,
         recurrentTypeDetails: requestType === 'Procedimento especializado recorrente' ? recurrentTypeDetails : undefined,
         companionName: companionName.trim() || undefined,
@@ -269,7 +253,7 @@ export default function SchedulesSection({ currentUser, onOpenHospitals }: Sched
     setEndDate(s.endDate);
     setTripType(s.tripType || (s.startDate === s.endDate ? 'ida_e_volta' : 'ida_e_volta'));
     setVehicleId(s.vehicleId);
-    setOriginHospitalId(s.originHospitalId || '');
+    setOriginHospitalId(s.originHospitalId ? getHospitalName(s.originHospitalId) : '');
     setVehicleUnavailable(Boolean(s.vehicleUnavailable));
     setDriverId(s.driverId || s.returnDriverId || '');
     setReturnDriverId(s.driverId || s.returnDriverId || '');
@@ -280,8 +264,7 @@ export default function SchedulesSection({ currentUser, onOpenHospitals }: Sched
       setReturnVehicleId('');
       setUseDifferentReturnVehicle(false);
     }
-    setSelectedHospitalId(s.hospitalId);
-    setHospitalSearch(hosp ? hosp.name : '');
+    setHospitalSearch(hosp ? hosp.name : s.hospitalId);
     setRequestType(s.requestType);
     if (s.recurrentTypeDetails) {
       setRecurrentTypeDetails(s.recurrentTypeDetails);
@@ -490,7 +473,7 @@ export default function SchedulesSection({ currentUser, onOpenHospitals }: Sched
 
   const getHospitalName = (hId: string) => {
     const h = hospitals.find(item => item.id === hId);
-    return h ? h.name : 'Desconhecido';
+    return h ? h.name : (hId || 'Desconhecido');
   };
 
   const filteredSchedules = schedules.filter((s) => {
@@ -1134,18 +1117,15 @@ export default function SchedulesSection({ currentUser, onOpenHospitals }: Sched
                       <label htmlFor="sched-origin-hospital" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
                         Hospital de Origem (onde buscar o paciente)
                       </label>
-                      <select
+                      <input
                         id="sched-origin-hospital"
+                        type="text"
                         required
                         value={originHospitalId}
                         onChange={(e) => setOriginHospitalId(e.target.value)}
-                        className="block w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-slate-950 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
-                      >
-                        <option value="">Selecione o hospital de origem...</option>
-                        {[...hospitals].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')).map(h => (
-                          <option key={h.id} value={h.id}>{h.name}</option>
-                        ))}
-                      </select>
+                        placeholder="Digite o nome completo do hospital de origem"
+                        className="block w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-slate-950 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                      />
                     </div>
 
                     <label className="flex items-start space-x-2 text-xs text-slate-800">
@@ -1187,13 +1167,12 @@ export default function SchedulesSection({ currentUser, onOpenHospitals }: Sched
                   </div>
                 )}
 
-                {/* Hospital Selection search box */}
+                {/* Hospital destination: always typed manually, without saved suggestions */}
                 <div className="relative">
                   <label htmlFor="sched-hospital-search" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-0.5">
                     Hospital de Destino
                   </label>
-                  <p className="text-[10px] text-slate-400 mb-1">Filtre digitando o nome do hospital ou clínica abaixo</p>
-                  
+                  <p className="text-[10px] text-slate-400 mb-1">Digite o nome completo do hospital ou clínica, por extenso.</p>
                   <div className="relative rounded-md shadow-sm">
                     <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                       <Landmark className="h-4 w-4 text-slate-400" />
@@ -1201,57 +1180,13 @@ export default function SchedulesSection({ currentUser, onOpenHospitals }: Sched
                     <input
                       id="sched-hospital-search"
                       type="text"
-                      placeholder="Pesquisar hospital..."
+                      required
+                      placeholder="Ex.: Hospital Geral Roberto Santos"
                       value={hospitalSearch}
-                      onChange={(e) => {
-                        setHospitalSearch(e.target.value);
-                        if (!e.target.value) {
-                          setSelectedHospitalId('');
-                        }
-                      }}
+                      onChange={(e) => setHospitalSearch(e.target.value)}
                       className="block w-full pl-10 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-950 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
                     />
                   </div>
-
-                  {/* Sugestion listing box */}
-                  {filteredHospitals.length > 0 && !selectedHospitalId && (
-                    <div id="hospital-search-suggestions" className="absolute z-10 w-full bg-white mt-1.5 border border-slate-150 rounded-xl shadow-lg max-h-40 overflow-y-auto divide-y divide-slate-100 text-xs">
-                      {filteredHospitals.map((h) => (
-                        <button
-                          key={h.id}
-                          type="button"
-                          onClick={() => handleSelectHospital(h)}
-                          className="w-full text-left px-3 py-2 hover:bg-slate-50 text-slate-900 flex flex-col focus:outline-none focus:bg-slate-50"
-                        >
-                          <span className="font-semibold">{h.name}</span>
-                          <span className="text-[10px] text-slate-500 block truncate">{h.address}</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* "Add Hospital to Database" custom callback notice */}
-                  {hospitalSearch && filteredHospitals.length === 0 && !selectedHospitalId && (
-                    <div className="mt-2 p-3 bg-red-50 border border-red-100 rounded-xl">
-                      <p className="text-xs text-red-700 font-semibold mb-1">Nenhum hospital encontrado com esse nome.</p>
-                      <button
-                        id="form-add-hospital-db-btn"
-                        type="button"
-                        onClick={onOpenHospitals}
-                        className="text-xs text-blue-600 hover:text-blue-700 font-bold flex items-center space-x-0.5 focus:outline-none"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        <span>Adicionar hospital ao banco de dados</span>
-                      </button>
-                    </div>
-                  )}
-
-                  {selectedHospitalId && (
-                    <p className="text-[10px] text-blue-600 font-bold flex items-center mt-1">
-                      <CheckCircle className="h-3 w-3 mr-1" />
-                      Destino Vinculado: {getHospitalName(selectedHospitalId)}
-                    </p>
-                  )}
                 </div>
 
                 {/* Request Medical Type */}

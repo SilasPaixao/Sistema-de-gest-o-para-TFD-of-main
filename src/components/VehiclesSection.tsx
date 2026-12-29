@@ -238,18 +238,18 @@ export default function VehiclesSection({ currentUserId, userProfile }: Vehicles
     });
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async (vehicle: Vehicle) => {
     setConfirmConfig({
       isOpen: true,
       title: 'Excluir Veículo',
-      message: 'Tem certeza absoluta que deseja EXCLUIR permanentemente este veículo da frota?',
+      message: `Tem certeza absoluta que deseja excluir permanentemente o veículo ${vehicle.brand} ${vehicle.model} (${vehicle.plate}) da frota?`,
       type: 'danger',
       onConfirm: async () => {
         setConfirmConfig(prev => ({ ...prev, isOpen: false }));
         setError(null);
         setSuccess(null);
         try {
-          const response = await fetch(`/api/vehicles/${id}`, {
+          const response = await fetch(`/api/vehicles/${vehicle.id}`, {
             method: 'DELETE',
             headers: { 'x-user-id': currentUserId }
           });
@@ -513,11 +513,14 @@ export default function VehiclesSection({ currentUserId, userProfile }: Vehicles
                             </button>
                             {userProfile === 'Administrador' && (
                               <button
-                                onClick={() => handleDelete(v.id)}
-                                className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg transition-colors inline-flex items-center cursor-pointer"
-                                title="Excluir Veículo"
+                                type="button"
+                                onClick={() => handleDelete(v)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 hover:border-red-300 rounded-lg transition-colors cursor-pointer"
+                                title={`Excluir ${v.brand} ${v.model} (${v.plate})`}
+                                aria-label={`Excluir veículo ${v.brand} ${v.model}, placa ${v.plate}`}
                               >
                                 <Trash2 className="h-4 w-4" />
+                                <span>Excluir</span>
                               </button>
                             )}
                           </div>

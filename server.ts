@@ -364,6 +364,10 @@ async function startServer() {
     }
 
     const vehicleId = req.params.id;
+    const vehicleExists = DatabaseManager.getVehicles().some(vehicle => vehicle.id === vehicleId);
+    if (!vehicleExists) {
+      return res.status(404).json({ error: 'Veículo não encontrado' });
+    }
     DatabaseManager.deleteVehicle(vehicleId);
     res.json({ message: 'Veículo excluído com sucesso' });
   });
@@ -652,7 +656,7 @@ async function startServer() {
 
   // Na regulação o histórico registra origem e destino (limite da coluna: 255)
   const describeRoute = (sched: Schedule, hospitals: Hospital[]): string => {
-    const nameOf = (id?: string) => hospitals.find(h => h.id === id)?.name || 'Hospital Desconhecido';
+    const nameOf = (id?: string) => hospitals.find(h => h.id === id)?.name || id || 'Hospital Desconhecido';
     const destination = nameOf(sched.hospitalId);
     if (sched.tripType !== 'regulacao') return destination;
     return `${nameOf(sched.originHospitalId)} → ${destination}`.slice(0, 255);
@@ -776,11 +780,10 @@ async function startServer() {
 
     const isRegulation = tripType === 'regulacao';
     if (isRegulation) {
-      const hospitalList = DatabaseManager.getHospitals();
-      if (!originHospitalId || !hospitalList.some(h => h.id === originHospitalId)) {
-        return res.status(400).json({ error: 'Selecione o hospital de origem da regulação.' });
+      if (!originHospitalId?.trim()) {
+        return res.status(400).json({ error: 'Informe o nome completo do hospital de origem da regulação.' });
       }
-      if (originHospitalId === hospitalId) {
+      if (originHospitalId.trim().toLocaleLowerCase('pt-BR') === hospitalId.trim().toLocaleLowerCase('pt-BR')) {
         return res.status(400).json({ error: 'O hospital de origem deve ser diferente do destino.' });
       }
       if (startDate !== endDate) {
@@ -946,11 +949,10 @@ async function startServer() {
 
     const isRegulation = tripType === 'regulacao';
     if (isRegulation) {
-      const hospitalList = DatabaseManager.getHospitals();
-      if (!originHospitalId || !hospitalList.some(h => h.id === originHospitalId)) {
-        return res.status(400).json({ error: 'Selecione o hospital de origem da regulação.' });
+      if (!originHospitalId?.trim()) {
+        return res.status(400).json({ error: 'Informe o nome completo do hospital de origem da regulação.' });
       }
-      if (originHospitalId === hospitalId) {
+      if (originHospitalId.trim().toLocaleLowerCase('pt-BR') === hospitalId.trim().toLocaleLowerCase('pt-BR')) {
         return res.status(400).json({ error: 'O hospital de origem deve ser diferente do destino.' });
       }
       if (startDate !== endDate) {
