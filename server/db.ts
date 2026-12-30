@@ -203,7 +203,8 @@ export class DatabaseManager {
                 plate VARCHAR(50) NOT NULL,
                 model VARCHAR(255) NOT NULL,
                 brand VARCHAR(255) NOT NULL,
-                max_passengers INTEGER NOT NULL
+                max_passengers INTEGER NOT NULL,
+                order_position INTEGER NOT NULL DEFAULT 0
               );
             `);
             await dbPool.query(`
@@ -249,6 +250,7 @@ export class DatabaseManager {
             `);
             await dbPool.query(`
               ALTER TABLE tfd_schedules ADD COLUMN IF NOT EXISTS patient_cpf VARCHAR(50);
+              ALTER TABLE tfd_schedules ADD COLUMN IF NOT EXISTS patient_contact VARCHAR(100);
               ALTER TABLE tfd_schedules ADD COLUMN IF NOT EXISTS is_deletion_pending BOOLEAN DEFAULT FALSE;
               ALTER TABLE tfd_schedules ADD COLUMN IF NOT EXISTS deletion_requested_at VARCHAR(255);
               ALTER TABLE tfd_schedules ADD COLUMN IF NOT EXISTS deletion_requested_by_user_id VARCHAR(255);
@@ -269,6 +271,7 @@ export class DatabaseManager {
               ALTER TABLE tfd_schedules ADD COLUMN IF NOT EXISTS vehicle_unavailable BOOLEAN DEFAULT FALSE;
               ALTER TABLE tfd_schedules ADD COLUMN IF NOT EXISTS vehicle_released_at VARCHAR(255);
               ALTER TABLE tfd_schedules ADD COLUMN IF NOT EXISTS is_bedridden BOOLEAN DEFAULT FALSE;
+              ALTER TABLE tfd_vehicles ADD COLUMN IF NOT EXISTS order_position INTEGER NOT NULL DEFAULT 0;
               ALTER TABLE tfd_vehicles ADD COLUMN IF NOT EXISTS vagas_acamados INTEGER;
               ALTER TABLE tfd_vehicles ADD COLUMN IF NOT EXISTS limite_km_troca_oleo INTEGER;
               ALTER TABLE tfd_vehicles ADD COLUMN IF NOT EXISTS ultimo_km_troca_oleo INTEGER;
@@ -293,6 +296,12 @@ export class DatabaseManager {
               ALTER TABLE tfd_history_logs ADD COLUMN IF NOT EXISTS confirmation_status VARCHAR(50);
               ALTER TABLE tfd_history_logs ADD COLUMN IF NOT EXISTS confirmation_updated_by VARCHAR(255);
               ALTER TABLE tfd_history_logs ADD COLUMN IF NOT EXISTS confirmation_updated_at VARCHAR(255);
+              ALTER TABLE tfd_history_logs ADD COLUMN IF NOT EXISTS patient_contact VARCHAR(100);
+              ALTER TABLE tfd_history_logs ADD COLUMN IF NOT EXISTS companion_name VARCHAR(255);
+              ALTER TABLE tfd_history_logs ADD COLUMN IF NOT EXISTS companion2_name VARCHAR(255);
+              ALTER TABLE tfd_history_logs ADD COLUMN IF NOT EXISTS companion_phone_1 VARCHAR(100);
+              ALTER TABLE tfd_history_logs ADD COLUMN IF NOT EXISTS companion_phone_2 VARCHAR(100);
+              ALTER TABLE tfd_history_logs ADD COLUMN IF NOT EXISTS driver_name VARCHAR(255);
             `);
             await dbPool.query(`
               CREATE TABLE IF NOT EXISTS tfd_settings (
@@ -396,9 +405,9 @@ export class DatabaseManager {
               }
               for (const v of dbState.vehicles) {
                 await dbPool.query(
-                  `INSERT INTO tfd_vehicles (id, type, plate, model, brand, max_passengers, limite_km_troca_oleo, ultimo_km_troca_oleo, data_ultima_troca_oleo, registrado_por_troca_oleo, vagas_acamados)
-                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT DO NOTHING`,
-                  [v.id, v.type, v.plate, v.model, v.brand, v.maxPassengers, v.limiteKmTrocaOleo || null, v.ultimoKmTrocaOleo ?? 0, v.dataUltimaTrocaOleo || null, v.registradoPorTrocaOleo || null, v.vagasAcamados ?? null]
+                  `INSERT INTO tfd_vehicles (id, type, plate, model, brand, max_passengers, limite_km_troca_oleo, ultimo_km_troca_oleo, data_ultima_troca_oleo, registrado_por_troca_oleo, vagas_acamados, order_position)
+                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) ON CONFLICT DO NOTHING`,
+                  [v.id, v.type, v.plate, v.model, v.brand, v.maxPassengers, v.limiteKmTrocaOleo || null, v.ultimoKmTrocaOleo ?? 0, v.dataUltimaTrocaOleo || null, v.registradoPorTrocaOleo || null, v.vagasAcamados ?? null, v.orderPosition ?? 0]
                 );
               }
               for (const d of dbState.drivers) {
@@ -417,12 +426,13 @@ export class DatabaseManager {
               }
               for (const s of dbState.schedules) {
                 await dbPool.query(
-                  `INSERT INTO tfd_schedules (id, patient_name, patient_cpf, start_date, end_date, vehicle_id, return_vehicle_id, driver_id, return_driver_id, hospital_id, request_type, recurrent_type_details, created_by_user_id, created_by_user_name, created_at, companion_name, companion_phone_1, companion_phone_2, confirmation_status, confirmation_updated_by, confirmation_updated_at, trip_type, origin_hospital_id, vehicle_unavailable, vehicle_released_at, is_bedridden)
-                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26) ON CONFLICT DO NOTHING`,
+                  `INSERT INTO tfd_schedules (id, patient_name, patient_cpf, patient_contact, start_date, end_date, vehicle_id, return_vehicle_id, driver_id, return_driver_id, hospital_id, request_type, recurrent_type_details, created_by_user_id, created_by_user_name, created_at, companion_name, companion_phone_1, companion_phone_2, confirmation_status, confirmation_updated_by, confirmation_updated_at, trip_type, origin_hospital_id, vehicle_unavailable, vehicle_released_at, is_bedridden)
+                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27) ON CONFLICT DO NOTHING`,
                   [
                     s.id,
                     s.patientName,
                     s.patientCpf || null,
+                    s.patientContact || null,
                     s.startDate,
                     s.endDate,
                     s.vehicleId,
@@ -451,8 +461,8 @@ export class DatabaseManager {
               }
               for (const log of dbState.history) {
                 await dbPool.query(
-                  `INSERT INTO tfd_history_logs (id, patient_name, patient_cpf, start_date, end_date, vehicle_details, hospital_name, request_type, created_by_user_name, completed_at, completed_by_user_name, confirmation_status, confirmation_updated_by, confirmation_updated_at)
-                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) ON CONFLICT DO NOTHING`,
+                  `INSERT INTO tfd_history_logs (id, patient_name, patient_cpf, start_date, end_date, vehicle_details, hospital_name, request_type, created_by_user_name, completed_at, completed_by_user_name, confirmation_status, confirmation_updated_by, confirmation_updated_at, patient_contact, companion_name, companion2_name, companion_phone_1, companion_phone_2, driver_name)
+                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) ON CONFLICT DO NOTHING`,
                   [
                     log.id,
                     log.patientName,
@@ -467,7 +477,8 @@ export class DatabaseManager {
                     log.completedByUserName,
                     log.confirmationStatus || null,
                     log.confirmationUpdatedBy || null,
-                    log.confirmationUpdatedAt || null
+                    log.confirmationUpdatedAt || null,
+                    log.patientContact || null, log.companionName || null, log.companion2Name || null, log.companionPhone1 || null, log.companionPhone2 || null, log.driverName || null
                   ]
                 );
               }
@@ -512,6 +523,7 @@ export class DatabaseManager {
                 ultimoKmTrocaOleo: r.ultimo_km_troca_oleo !== null && r.ultimo_km_troca_oleo !== undefined ? Number(r.ultimo_km_troca_oleo) : 0,
                 dataUltimaTrocaOleo: r.data_ultima_troca_oleo || undefined,
                 registradoPorTrocaOleo: r.registrado_por_troca_oleo || undefined,
+                orderPosition: Number(r.order_position) || 0,
               }));
 
               // Load drivers
@@ -546,6 +558,7 @@ export class DatabaseManager {
                 id: r.id,
                 patientName: r.patient_name,
                 patientCpf: r.patient_cpf || '',
+                patientContact: r.patient_contact || undefined,
                 startDate: r.start_date,
                 endDate: r.end_date,
                 tripType: r.trip_type || 'ida_e_volta',
@@ -583,6 +596,12 @@ export class DatabaseManager {
                 id: r.id,
                 patientName: r.patient_name,
                 patientCpf: r.patient_cpf || undefined,
+                patientContact: r.patient_contact || undefined,
+                companionName: r.companion_name || undefined,
+                companion2Name: r.companion2_name || undefined,
+                companionPhone1: r.companion_phone_1 || undefined,
+                companionPhone2: r.companion_phone_2 || undefined,
+                driverName: r.driver_name || undefined,
                 startDate: r.start_date,
                 endDate: r.end_date,
                 vehicleDetails: r.vehicle_details,
@@ -779,7 +798,7 @@ export class DatabaseManager {
   }
 
   public static getVehicles(): Vehicle[] {
-    return dbState.vehicles;
+    return [...dbState.vehicles].sort((a, b) => (a.orderPosition ?? 0) - (b.orderPosition ?? 0));
   }
 
   public static saveVehicle(vehicle: Vehicle): void {
@@ -792,8 +811,8 @@ export class DatabaseManager {
 
     if (pool) {
       pool.query(
-        `INSERT INTO tfd_vehicles (id, type, plate, model, brand, max_passengers, limite_km_troca_oleo, ultimo_km_troca_oleo, data_ultima_troca_oleo, registrado_por_troca_oleo, vagas_acamados)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        `INSERT INTO tfd_vehicles (id, type, plate, model, brand, max_passengers, limite_km_troca_oleo, ultimo_km_troca_oleo, data_ultima_troca_oleo, registrado_por_troca_oleo, vagas_acamados, order_position)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
          ON CONFLICT (id) DO UPDATE SET
            type = EXCLUDED.type,
            plate = EXCLUDED.plate,
@@ -804,8 +823,9 @@ export class DatabaseManager {
            ultimo_km_troca_oleo = EXCLUDED.ultimo_km_troca_oleo,
            data_ultima_troca_oleo = EXCLUDED.data_ultima_troca_oleo,
            registrado_por_troca_oleo = EXCLUDED.registrado_por_troca_oleo,
-           vagas_acamados = EXCLUDED.vagas_acamados`,
-        [vehicle.id, vehicle.type, vehicle.plate, vehicle.model, vehicle.brand, vehicle.maxPassengers, vehicle.limiteKmTrocaOleo || null, vehicle.ultimoKmTrocaOleo ?? 0, vehicle.dataUltimaTrocaOleo || null, vehicle.registradoPorTrocaOleo || null, vehicle.vagasAcamados ?? null]
+           vagas_acamados = EXCLUDED.vagas_acamados,
+           order_position = EXCLUDED.order_position`,
+        [vehicle.id, vehicle.type, vehicle.plate, vehicle.model, vehicle.brand, vehicle.maxPassengers, vehicle.limiteKmTrocaOleo || null, vehicle.ultimoKmTrocaOleo ?? 0, vehicle.dataUltimaTrocaOleo || null, vehicle.registradoPorTrocaOleo || null, vehicle.vagasAcamados ?? null, vehicle.orderPosition ?? 0]
       ).catch(e => console.error('PostgreSQL saveVehicle failed:', e));
     } else {
       this.syncToFile();
@@ -920,17 +940,18 @@ export class DatabaseManager {
      if (pool) {
       pool.query(
         `INSERT INTO tfd_schedules (
-          id, patient_name, patient_cpf, start_date, end_date, vehicle_id, return_vehicle_id, driver_id, return_driver_id, hospital_id, request_type, recurrent_type_details, 
+          id, patient_name, patient_cpf, patient_contact, start_date, end_date, vehicle_id, return_vehicle_id, driver_id, return_driver_id, hospital_id, request_type, recurrent_type_details, 
           created_by_user_id, created_by_user_name, created_at, 
           is_deletion_pending, deletion_requested_at, deletion_requested_by_user_id, deletion_requested_by_user_name, deleted_by_admin_name,
           companion_name, companion_phone_1, companion_phone_2, companion2_name,
           confirmation_status, confirmation_updated_by, confirmation_updated_at, trip_type,
           origin_hospital_id, vehicle_unavailable, vehicle_released_at, is_bedridden
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33)
          ON CONFLICT (id) DO UPDATE SET
            patient_name = EXCLUDED.patient_name,
            patient_cpf = EXCLUDED.patient_cpf,
+           patient_contact = EXCLUDED.patient_contact,
            start_date = EXCLUDED.start_date,
            end_date = EXCLUDED.end_date,
            vehicle_id = EXCLUDED.vehicle_id,
@@ -961,6 +982,7 @@ export class DatabaseManager {
           schedule.id,
           schedule.patientName,
           schedule.patientCpf || null,
+          schedule.patientContact || null,
           schedule.startDate,
           schedule.endDate,
           schedule.vehicleId,
@@ -1047,8 +1069,8 @@ export class DatabaseManager {
 
     if (pool) {
       pool.query(
-        `INSERT INTO tfd_history_logs (id, patient_name, patient_cpf, start_date, end_date, vehicle_details, hospital_name, request_type, created_by_user_name, completed_at, completed_by_user_name, confirmation_status, confirmation_updated_by, confirmation_updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+        `INSERT INTO tfd_history_logs (id, patient_name, patient_cpf, start_date, end_date, vehicle_details, hospital_name, request_type, created_by_user_name, completed_at, completed_by_user_name, confirmation_status, confirmation_updated_by, confirmation_updated_at, patient_contact, companion_name, companion2_name, companion_phone_1, companion_phone_2, driver_name)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
          ON CONFLICT (id) DO UPDATE SET
            patient_name = EXCLUDED.patient_name,
            patient_cpf = EXCLUDED.patient_cpf,
@@ -1062,7 +1084,8 @@ export class DatabaseManager {
            completed_by_user_name = EXCLUDED.completed_by_user_name,
            confirmation_status = EXCLUDED.confirmation_status,
            confirmation_updated_by = EXCLUDED.confirmation_updated_by,
-           confirmation_updated_at = EXCLUDED.confirmation_updated_at`,
+           confirmation_updated_at = EXCLUDED.confirmation_updated_at,
+           patient_contact = EXCLUDED.patient_contact, companion_name = EXCLUDED.companion_name, companion2_name = EXCLUDED.companion2_name, companion_phone_1 = EXCLUDED.companion_phone_1, companion_phone_2 = EXCLUDED.companion_phone_2, driver_name = EXCLUDED.driver_name`,
         [
           log.id,
           log.patientName,
@@ -1077,7 +1100,8 @@ export class DatabaseManager {
           log.completedByUserName,
           log.confirmationStatus || null,
           log.confirmationUpdatedBy || null,
-          log.confirmationUpdatedAt || null
+          log.confirmationUpdatedAt || null,
+                    log.patientContact || null, log.companionName || null, log.companion2Name || null, log.companionPhone1 || null, log.companionPhone2 || null, log.driverName || null
         ]
       ).catch(e => console.error('PostgreSQL saveHistory failed:', e));
     } else {

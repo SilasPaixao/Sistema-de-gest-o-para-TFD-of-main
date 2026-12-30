@@ -30,6 +30,7 @@ export interface Vehicle {
   ultimoKmTrocaOleo?: number;
   dataUltimaTrocaOleo?: string;
   registradoPorTrocaOleo?: string;
+  orderPosition?: number;
 }
 
 export interface Driver {
@@ -55,6 +56,7 @@ export interface Schedule {
   patientName: string;
   patientCpf: string;
   patientAddress?: string;
+  patientContact?: string;
   patientAge?: number;
   patientProblemType?: string;
   startDate: string; // YYYY-MM-DD
@@ -94,6 +96,12 @@ export interface HistoryLog {
   id: string;
   patientName: string;
   patientCpf?: string;
+  patientContact?: string;
+  companionName?: string;
+  companion2Name?: string;
+  companionPhone1?: string;
+  companionPhone2?: string;
+  driverName?: string;
   startDate: string;
   endDate: string;
   vehicleDetails: string; // e.g., "Modelo (Placa)"

@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { Car, Fuel, Tag, Settings2, Users2, AlertCircle, Sparkles, CheckCircle2, Trash2, Pencil, X } from 'lucide-react';
+import { Car, Fuel, Tag, Settings2, Users2, AlertCircle, Sparkles, CheckCircle2, Trash2, Pencil, X, GripVertical } from 'lucide-react';
 import { Vehicle, VehicleType, UserProfile, VehicleChecklist } from '../types.js';
 import { isAmbulance, VEHICLE_TYPES } from '../utils/vehicle.js';
 import { getOilMaintenanceStatus } from '../utils/oilChange.js';
@@ -18,6 +18,8 @@ interface VehiclesSectionProps {
 
 export default function VehiclesSection({ currentUserId, userProfile }: VehiclesSectionProps) {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [draggedVehicleId, setDraggedVehicleId] = useState<string | null>(null);
+  const [savingOrder, setSavingOrder] = useState(false);
   const [checklists, setChecklists] = useState<VehicleChecklist[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -108,6 +110,37 @@ export default function VehiclesSection({ currentUserId, userProfile }: Vehicles
       setError(e.message);
     } finally {
       setIsSubmittingEdit(false);
+    }
+  };
+
+
+  const handleVehicleDrop = async (targetId: string) => {
+    if (userProfile !== 'Administrador' || !draggedVehicleId || draggedVehicleId === targetId || savingOrder) return;
+    const previous = vehicles;
+    const reordered = [...vehicles];
+    const from = reordered.findIndex(v => v.id === draggedVehicleId);
+    const to = reordered.findIndex(v => v.id === targetId);
+    if (from < 0 || to < 0) return;
+    const [moved] = reordered.splice(from, 1);
+    reordered.splice(to, 0, moved);
+    setVehicles(reordered);
+    setDraggedVehicleId(null);
+    setSavingOrder(true);
+    try {
+      const response = await fetch('/api/vehicles/order', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'x-user-id': currentUserId },
+        body: JSON.stringify({ vehicleIds: reordered.map(v => v.id) })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Não foi possível salvar a ordem dos veículos');
+      setVehicles(data.vehicles);
+      setSuccess('Ordem de exibição dos veículos salva!');
+    } catch (err: any) {
+      setVehicles(previous);
+      setError(err.message);
+    } finally {
+      setSavingOrder(false);
     }
   };
 
@@ -472,6 +505,7 @@ export default function VehiclesSection({ currentUserId, userProfile }: Vehicles
 
         {/* Vehicles list (Visible to everyone) */}
         <div className="lg:col-span-2">
+          {userProfile === 'Administrador' && <p className="text-xs text-slate-500 mb-3 flex items-center gap-2"><GripVertical className="h-4 w-4" /> Arraste os veículos pela alça para definir a ordem de exibição.{savingOrder ? ' Salvando...' : ''}</p>}
           {loading ? (
             <div className="flex justify-center items-center py-12">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
@@ -483,7 +517,8 @@ export default function VehiclesSection({ currentUserId, userProfile }: Vehicles
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {vehicles.map((v) => (
-                <div key={v.id} className="bg-white p-5 rounded-2xl border border-slate-150 shadow-sm flex flex-col justify-between hover:border-blue-200 hover:shadow-md transition-all duration-200">
+                <div key={v.id} onDragOver={userProfile === 'Administrador' ? (e) => e.preventDefault() : undefined} onDrop={userProfile === 'Administrador' ? () => handleVehicleDrop(v.id) : undefined} className={`bg-white p-5 rounded-2xl border border-slate-150 shadow-sm flex flex-col justify-between hover:border-blue-200 hover:shadow-md transition-all duration-200 ${draggedVehicleId === v.id ? 'opacity-50 border-blue-400' : ''}`}>
+                  {userProfile === 'Administrador' && <div className="flex justify-end -mb-1"><button type="button" draggable onDragStart={() => setDraggedVehicleId(v.id)} onDragEnd={() => setDraggedVehicleId(null)} className="cursor-grab active:cursor-grabbing touch-none inline-flex items-center gap-1 text-slate-400 hover:text-blue-600 text-xs" title="Arrastar para reordenar" aria-label={`Arrastar veículo ${v.brand} ${v.model}`}><GripVertical className="h-5 w-5" /> Mover</button></div>}
                   <div className="space-y-2.5">
                     <div className="flex justify-between items-start">
                       <div>

@@ -284,6 +284,26 @@ async function startServer() {
     res.json(DatabaseManager.getVehicles());
   });
 
+  app.put('/api/vehicles/order', (req, res) => {
+    const user = getRequestUser(req);
+    if (!user || user.profile !== 'Administrador') {
+      return res.status(403).json({ error: 'Apenas administradores podem ordenar os veículos' });
+    }
+    const ids = req.body?.vehicleIds;
+    if (!Array.isArray(ids) || ids.some(id => typeof id !== 'string')) {
+      return res.status(400).json({ error: 'Lista de veículos inválida' });
+    }
+    const current = DatabaseManager.getVehicles();
+    if (ids.length !== current.length || new Set(ids).size !== current.length || current.some(v => !ids.includes(v.id))) {
+      return res.status(400).json({ error: 'A lista deve conter todos os veículos cadastrados, sem repetição' });
+    }
+    ids.forEach((id: string, index: number) => {
+      const vehicle = current.find(v => v.id === id)!;
+      DatabaseManager.saveVehicle({ ...vehicle, orderPosition: index + 1 });
+    });
+    res.json({ message: 'Ordem dos veículos salva com sucesso', vehicles: DatabaseManager.getVehicles() });
+  });
+
   app.post('/api/vehicles', (req, res) => {
     const user = getRequestUser(req);
     // Permissão: Administradores e Coordenadores
@@ -307,7 +327,8 @@ async function startServer() {
       limiteKmTrocaOleo: limiteKmTrocaOleo !== undefined && limiteKmTrocaOleo !== '' ? Number(limiteKmTrocaOleo) : 1000,
       ultimoKmTrocaOleo: ultimoKmTrocaOleo !== undefined && ultimoKmTrocaOleo !== '' ? Number(ultimoKmTrocaOleo) : 0,
       dataUltimaTrocaOleo: new Date().toISOString(),
-      registradoPorTrocaOleo: user?.fullName || undefined
+      registradoPorTrocaOleo: user?.fullName || undefined,
+      orderPosition: DatabaseManager.getVehicles().length + 1
     };
 
     DatabaseManager.saveVehicle(newVehicle);
@@ -699,6 +720,12 @@ async function startServer() {
           id: 'history-auto-' + Math.random().toString(36).substr(2, 9),
           patientName: sched.patientName,
           patientCpf: sched.patientCpf,
+          patientContact: sched.patientContact,
+          companionName: sched.companionName,
+          companion2Name: sched.companion2Name,
+          companionPhone1: sched.companionPhone1,
+          companionPhone2: sched.companionPhone2,
+          driverName: DatabaseManager.getDrivers().find(d => d.id === sched.driverId)?.fullName,
           startDate: sched.startDate,
           endDate: sched.endDate,
           vehicleDetails,
@@ -741,6 +768,12 @@ async function startServer() {
             id: 'history-del-' + Math.random().toString(36).substr(2, 9),
             patientName: sched.patientName,
             patientCpf: sched.patientCpf,
+            patientContact: sched.patientContact,
+            companionName: sched.companionName,
+            companion2Name: sched.companion2Name,
+            companionPhone1: sched.companionPhone1,
+            companionPhone2: sched.companionPhone2,
+            driverName: DatabaseManager.getDrivers().find(d => d.id === sched.driverId)?.fullName,
             startDate: sched.startDate,
             endDate: sched.endDate,
             vehicleDetails,
@@ -787,7 +820,7 @@ async function startServer() {
     const user = getRequestUser(req);
     if (!user) return res.status(401).json({ error: 'Não autorizado' });
 
-    const { patientName, patientCpf, patientAddress, patientAge, patientProblemType, startDate, endDate, appointmentTime, destinationCity, tripType, vehicleId, returnVehicleId, driverId, returnDriverId, hospitalId, requestType, recurrentTypeDetails, companionName, companion2Name, companionPhone1, companionPhone2, isBedridden, originHospitalId, vehicleUnavailable } = req.body;
+    const { patientName, patientCpf, patientAddress, patientContact, patientAge, patientProblemType, startDate, endDate, appointmentTime, destinationCity, tripType, vehicleId, returnVehicleId, driverId, returnDriverId, hospitalId, requestType, recurrentTypeDetails, companionName, companion2Name, companionPhone1, companionPhone2, isBedridden, originHospitalId, vehicleUnavailable } = req.body;
     
     if (!patientName?.trim() || !startDate || !endDate || !vehicleId || !hospitalId || !requestType) {
       return res.status(400).json({ error: 'Preencha o nome do paciente, a data, o veículo e o hospital.' });
@@ -923,6 +956,7 @@ async function startServer() {
       patientName: patientName.trim(),
       patientCpf: formatCPF(cleanCpf),
       patientAddress: patientAddress?.trim() || undefined,
+      patientContact: patientContact?.trim() || undefined,
       patientAge: patientAge !== undefined && patientAge !== null && patientAge !== '' ? Number(patientAge) : undefined,
       patientProblemType: patientProblemType?.trim() || undefined,
       startDate,
@@ -1018,7 +1052,7 @@ async function startServer() {
       return res.status(403).json({ error: 'Permissão negada. Apenas quem criou este agendamento ou um Administrador pode alterá-lo.' });
     }
 
-    const { patientName, patientCpf, patientAddress, patientAge, patientProblemType, startDate, endDate, appointmentTime, destinationCity, tripType, vehicleId, returnVehicleId, driverId, returnDriverId, hospitalId, requestType, recurrentTypeDetails, companionName, companion2Name, companionPhone1, companionPhone2, isBedridden, originHospitalId, vehicleUnavailable } = req.body;
+    const { patientName, patientCpf, patientAddress, patientContact, patientAge, patientProblemType, startDate, endDate, appointmentTime, destinationCity, tripType, vehicleId, returnVehicleId, driverId, returnDriverId, hospitalId, requestType, recurrentTypeDetails, companionName, companion2Name, companionPhone1, companionPhone2, isBedridden, originHospitalId, vehicleUnavailable } = req.body;
     
     if (!patientName?.trim() || !startDate || !endDate || !vehicleId || !hospitalId || !requestType) {
       return res.status(400).json({ error: 'Preencha o nome do paciente, a data, o veículo e o hospital.' });
@@ -1153,6 +1187,7 @@ async function startServer() {
     existingSched.patientName = patientName.trim();
     existingSched.patientCpf = formatCPF(cleanCpf);
     existingSched.patientAddress = patientAddress?.trim() || undefined;
+    existingSched.patientContact = patientContact?.trim() || undefined;
     existingSched.patientAge = patientAge !== undefined && patientAge !== null && patientAge !== '' ? Number(patientAge) : undefined;
     existingSched.patientProblemType = patientProblemType?.trim() || undefined;
     existingSched.startDate = startDate;
@@ -1218,6 +1253,12 @@ async function startServer() {
       id: 'history-' + Math.random().toString(36).substr(2, 9),
       patientName: sched.patientName,
       patientCpf: sched.patientCpf,
+      patientContact: sched.patientContact,
+      companionName: sched.companionName,
+      companion2Name: sched.companion2Name,
+      companionPhone1: sched.companionPhone1,
+      companionPhone2: sched.companionPhone2,
+      driverName: DatabaseManager.getDrivers().find(d => d.id === sched.driverId)?.fullName,
       startDate: sched.startDate,
       endDate: sched.endDate,
       vehicleDetails,
@@ -1568,6 +1609,12 @@ async function startServer() {
         id: 'history-del-' + Math.random().toString(36).substr(2, 9),
         patientName: sched.patientName,
         patientCpf: sched.patientCpf,
+        patientContact: sched.patientContact,
+        companionName: sched.companionName,
+        companion2Name: sched.companion2Name,
+        companionPhone1: sched.companionPhone1,
+        companionPhone2: sched.companionPhone2,
+        driverName: DatabaseManager.getDrivers().find(d => d.id === sched.driverId)?.fullName,
         startDate: sched.startDate,
         endDate: sched.endDate,
         vehicleDetails,

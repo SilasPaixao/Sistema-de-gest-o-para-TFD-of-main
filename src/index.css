@@ -91,7 +91,7 @@
 
   /* Set page orientation and margins */
   @page {
-    size: portrait;
+    size: landscape;
     margin: 15mm;
   }
 }

@@ -31,6 +31,7 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
   const [patientName, setPatientName] = useState('');
   const [patientCpf, setPatientCpf] = useState('');
   const [patientAddress, setPatientAddress] = useState('');
+  const [patientContact, setPatientContact] = useState('');
   const [patientAge, setPatientAge] = useState('');
   const [patientProblemType, setPatientProblemType] = useState('');
   const [startDate, setStartDate] = useState('');
@@ -71,9 +72,11 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
   const [busyDatesWarning, setBusyDatesWarning] = useState<string | null>(null);
 
   // Filter & Search states for the travels table
-  const [activeTab, setActiveTab] = useState<'ativos' | 'historico'>('ativos');
+  const [activeTab, setActiveTab] = useState<'ativos' | 'historico' | 'listar'>('ativos');
   const [filterDate, setFilterDate] = useState('');
   const [filterVehicleId, setFilterVehicleId] = useState('');
+  const [filterDriverId, setFilterDriverId] = useState('');
+  const [listStatusFilter, setListStatusFilter] = useState<'todos' | 'pendentes' | 'concluidas'>('todos');
   const [filterSearchTerm, setFilterSearchTerm] = useState('');
   const [showPrintWarning, setShowPrintWarning] = useState(false);
   const [confirmConfig, setConfirmConfig] = useState<{
@@ -166,6 +169,7 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
     setPatientName('');
     setPatientCpf('');
     setPatientAddress('');
+    setPatientContact('');
     setPatientAge('');
     setPatientProblemType('');
     setStartDate('');
@@ -222,6 +226,7 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
         patientName: patientName.trim(),
         patientCpf: formatCPF(cleanCpf),
         patientAddress: patientAddress.trim() || undefined,
+        patientContact: patientContact.trim() || undefined,
         patientAge: patientAge.trim() ? Number(patientAge) : undefined,
         patientProblemType: patientProblemType.trim() || undefined,
         startDate,
@@ -277,6 +282,7 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
     setPatientName(s.patientName);
     setPatientCpf(s.patientCpf || '');
     setPatientAddress(s.patientAddress || '');
+    setPatientContact(s.patientContact || '');
     setPatientAge(s.patientAge != null ? String(s.patientAge) : '');
     setPatientProblemType(s.patientProblemType || '');
     setStartDate(s.startDate);
@@ -611,6 +617,28 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
     return true;
   });
 
+  const filteredListSchedules = schedules.filter(s => {
+    if (listStatusFilter === 'concluidas') return false;
+    if (listStatusFilter === 'pendentes' && (s.confirmationStatus || 'pendente') !== 'pendente') return false;
+    if (filterDate && !(s.startDate <= filterDate && s.endDate >= filterDate)) return false;
+    if (filterVehicleId && s.vehicleId !== filterVehicleId && s.returnVehicleId !== filterVehicleId) return false;
+    if (filterDriverId && s.driverId !== filterDriverId && s.returnDriverId !== filterDriverId) return false;
+    return !s.isDeletionPending;
+  });
+  const filteredListHistory = history.filter(h => {
+    if (listStatusFilter === 'pendentes') return false;
+    if (filterDate && !(h.startDate <= filterDate && h.endDate >= filterDate)) return false;
+    if (filterVehicleId) {
+      const v = vehicles.find(item => item.id === filterVehicleId);
+      if (!v || !normalizeText(h.vehicleDetails || '').includes(normalizeText(v.plate))) return false;
+    }
+    if (filterDriverId) {
+      const d = drivers.find(item => item.id === filterDriverId);
+      if (!d || normalizeText(h.driverName || '') !== normalizeText(d.fullName)) return false;
+    }
+    return true;
+  });
+
   const todayStr = todayISO();
   const editingSchedule = schedules.find(s => s.id === editingScheduleId);
   // Só dá para bloquear hoje (ou manter um bloqueio já gravado para a mesma data)
@@ -635,7 +663,7 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
         <div className="mt-5 grid grid-cols-2 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200 text-xs">
           <div>
             <span className="text-slate-500 block uppercase font-bold text-[10px] tracking-wider mb-1">Tipo de Relatório:</span>
-            <span className="font-extrabold text-base text-slate-900">{activeTab === 'ativos' ? 'Agendamentos Ativos' : 'Histórico de Viagens Concluídas'}</span>
+            <span className="font-extrabold text-base text-slate-900">{activeTab === 'ativos' ? 'Agendamentos Ativos' : activeTab === 'historico' ? 'Histórico de Viagens Concluídas' : 'Listar agendamentos'}</span>
           </div>
           <div>
             <span className="text-slate-500 block uppercase font-bold text-[10px] tracking-wider mb-1">Emitido por:</span>
@@ -758,6 +786,19 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
                         className="block w-full pl-10 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-950 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm font-medium"
                       />
                     </div>
+                  </div>
+                  <div className="mt-3">
+                    <label htmlFor="sched-patient-contact" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                      Contato do Paciente
+                    </label>
+                    <input
+                      id="sched-patient-contact"
+                      type="tel"
+                      placeholder="Telefone ou WhatsApp para contato"
+                      value={patientContact}
+                      onChange={(e) => setPatientContact(e.target.value)}
+                      className="block w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-950 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm font-medium"
+                    />
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
                     <div>
@@ -1459,6 +1500,12 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
                 <FileText className="h-4 w-4" />
                 <span>Histórico de Viagens Concluídas ({filteredHistory.length})</span>
               </button>
+              {(currentUser.profile === 'Coordenador' || currentUser.profile === 'Administrador') && (
+                <button id="tab-schedules-list" onClick={() => setActiveTab('listar')} className={`flex items-center space-x-2 border-b-2 py-3 px-6 text-sm font-medium transition-colors whitespace-nowrap ${activeTab === 'listar' ? 'border-blue-600 text-blue-600 font-bold' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
+                  <ClipboardList className="h-4 w-4" />
+                  <span>Listar agendamentos ({filteredListSchedules.length + filteredListHistory.length})</span>
+                </button>
+              )}
             </div>
 
             {/* Print trigger button */}
@@ -1515,6 +1562,24 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
                 </select>
               </div>
 
+              {activeTab === 'listar' && (
+                <div>
+                  <label htmlFor="filter-list-status" className="block text-[11px] font-bold text-slate-600 mb-1">Tipo de lista:</label>
+                  <select id="filter-list-status" value={listStatusFilter} onChange={e => setListStatusFilter(e.target.value as 'todos' | 'pendentes' | 'concluidas')} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-slate-900 text-xs">
+                    <option value="todos">Pendentes e concluídas</option><option value="pendentes">Pendentes de confirmação</option><option value="concluidas">Viagens concluídas</option>
+                  </select>
+                </div>
+              )}
+              {activeTab === 'listar' && (
+                <div>
+                  <label htmlFor="filter-schedule-driver" className="block text-[11px] font-bold text-slate-600 mb-1">Filtrar por Motorista:</label>
+                  <select id="filter-schedule-driver" value={filterDriverId} onChange={e => setFilterDriverId(e.target.value)} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-slate-900 text-xs">
+                    <option value="">Todos os Motoristas</option>
+                    {drivers.map(d => <option key={d.id} value={d.id}>{d.fullName}</option>)}
+                  </select>
+                </div>
+              )}
+
               {/* Filter by Text Search */}
               <div>
                 <label htmlFor="filter-schedule-search" className="block text-[11px] font-bold text-slate-600 mb-1">
@@ -1534,7 +1599,7 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
             {(filterDate || filterVehicleId || filterSearchTerm) && (
               <div className="mt-3 pt-3 border-t border-slate-200 flex items-center justify-between">
                 <span className="text-xs text-blue-700 font-semibold">
-                  Filtros ativos. Mostrando {activeTab === 'ativos' ? filteredSchedules.length : filteredHistory.length} resultados.
+                  Filtros ativos. Mostrando {activeTab === 'ativos' ? filteredSchedules.length : activeTab === 'historico' ? filteredHistory.length : filteredListSchedules.length + filteredListHistory.length} resultados.
                 </span>
                 <button
                   type="button"
@@ -1542,6 +1607,8 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
                     setFilterDate('');
                     setFilterVehicleId('');
                     setFilterSearchTerm('');
+                    setFilterDriverId('');
+                    setListStatusFilter('todos');
                   }}
                   className="px-3 py-1 text-xs font-bold text-slate-600 hover:text-slate-900 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg transition-all cursor-pointer"
                 >
@@ -1745,10 +1812,11 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
                             </div>
                           </div>
 
-                          {(s.patientProblemType || s.patientAddress) && (
+                          {(s.patientProblemType || s.patientAddress || s.patientContact) && (
                             <div className="p-3 bg-slate-50 border border-slate-150 rounded-xl space-y-1 text-xs mt-1">
                               {s.patientProblemType && <p className="text-slate-800 font-semibold">Tipo do problema: <span className="font-normal text-slate-600">{s.patientProblemType}</span></p>}
                               {s.patientAddress && <p className="text-slate-800 font-semibold">Endereço do paciente: <span className="font-normal text-slate-600">{s.patientAddress}</span></p>}
+                              {s.patientContact && <p className="text-slate-800 font-semibold">Contato do paciente: <span className="font-normal text-slate-600">{s.patientContact}</span></p>}
                             </div>
                           )}
                           {(s.companionName || s.companion2Name || s.companionPhone1 || s.companionPhone2) && (
@@ -1926,6 +1994,43 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
                     </div>
                   );
                 })}
+              </div>
+            )
+          ) : activeTab === 'listar' ? (
+            filteredListSchedules.length + filteredListHistory.length === 0 ? (
+              <div className="bg-white rounded-2xl p-8 border border-slate-150 text-center text-slate-400 text-sm">Nenhum agendamento ou viagem concluída encontrado para os filtros selecionados.</div>
+            ) : (
+              <div className="overflow-x-auto bg-white rounded-xl border border-slate-300 shadow-sm print:overflow-visible">
+                <table className="w-full border-collapse text-[10px] leading-tight">
+                  <thead className="bg-slate-100 text-slate-800">
+                    <tr>{['Status','Data','Veículo','Motorista','Paciente','CPF do paciente','Contato 1','Acompanhante(s)','Contato 2'].map(label => <th key={label} className="border border-slate-300 px-2 py-2 text-left font-extrabold">{label}</th>)}</tr>
+                  </thead>
+                  <tbody>
+                    {filteredListSchedules.map(s => <tr key={`s-${s.id}`} className="break-inside-avoid">
+                      <td className="border border-slate-300 px-2 py-1.5 font-bold">{s.confirmationStatus === 'confirmado' ? 'Confirmado' : s.confirmationStatus === 'sem_contato' ? 'Sem contato' : s.confirmationStatus === 'desistencia' ? 'Desistiu' : 'Pendente'}</td>
+                      <td className="border border-slate-300 px-2 py-1.5 whitespace-nowrap">{s.startDate.split('-').reverse().join('/')}</td>
+                      <td className="border border-slate-300 px-2 py-1.5">{getVehicleName(s.vehicleId)}</td>
+                      <td className="border border-slate-300 px-2 py-1.5">{getDriverName(s.driverId || '')}</td>
+                      <td className="border border-slate-300 px-2 py-1.5 font-semibold">{s.patientName}</td>
+                      <td className="border border-slate-300 px-2 py-1.5 whitespace-nowrap">{s.patientCpf || '—'}</td>
+                      <td className="border border-slate-300 px-2 py-1.5">{s.patientContact || '—'}</td>
+                      <td className="border border-slate-300 px-2 py-1.5">{[s.companionName, s.companion2Name].filter(Boolean).join(' / ') || '—'}</td>
+                      <td className="border border-slate-300 px-2 py-1.5">{[s.companionPhone1, s.companionPhone2].filter(Boolean).join(' / ') || '—'}</td>
+                    </tr>)}
+                    {filteredListHistory.map(h => <tr key={`h-${h.id}`} className="break-inside-avoid bg-slate-50">
+                      <td className="border border-slate-300 px-2 py-1.5 font-bold">Concluída</td>
+                      <td className="border border-slate-300 px-2 py-1.5 whitespace-nowrap">{h.startDate.split('-').reverse().join('/')}</td>
+                      <td className="border border-slate-300 px-2 py-1.5">{h.vehicleDetails}</td>
+                      <td className="border border-slate-300 px-2 py-1.5">{h.driverName || '—'}</td>
+                      <td className="border border-slate-300 px-2 py-1.5 font-semibold">{h.patientName}</td>
+                      <td className="border border-slate-300 px-2 py-1.5 whitespace-nowrap">{h.patientCpf || '—'}</td>
+                      <td className="border border-slate-300 px-2 py-1.5">{h.patientContact || '—'}</td>
+                      <td className="border border-slate-300 px-2 py-1.5">{[h.companionName, h.companion2Name].filter(Boolean).join(' / ') || '—'}</td>
+                      <td className="border border-slate-300 px-2 py-1.5">{[h.companionPhone1, h.companionPhone2].filter(Boolean).join(' / ') || '—'}</td>
+                    </tr>)}
+                  </tbody>
+                </table>
+                <p className="px-3 py-2 text-[10px] text-slate-500 no-print">Lista compacta para impressão: {filteredListSchedules.length} agendamento(s) e {filteredListHistory.length} viagem(ns) concluída(s).</p>
               </div>
             )
           ) : (
