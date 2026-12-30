@@ -102,6 +102,7 @@ export interface HistoryLog {
   companionPhone1?: string;
   companionPhone2?: string;
   driverName?: string;
+  driverAssignedBy?: string;
   startDate: string;
   endDate: string;
   vehicleDetails: string; // e.g., "Modelo (Placa)"

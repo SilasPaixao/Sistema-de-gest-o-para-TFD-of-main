@@ -64,6 +64,8 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
   const [assignmentVehicleId, setAssignmentVehicleId] = useState('');
   const [assignmentDriverId, setAssignmentDriverId] = useState('');
   const [savingAssignment, setSavingAssignment] = useState(false);
+  const [historyDriverSelections, setHistoryDriverSelections] = useState<Record<string, string>>({});
+  const [savingHistoryDriverId, setSavingHistoryDriverId] = useState<string | null>(null);
 
   // Conclude State
   const [concludingScheduleId, setConcludingScheduleId] = useState<string | null>(null);
@@ -397,6 +399,18 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
     } finally {
       setSavingAssignment(false);
     }
+  };
+
+  const assignHistoryDriver = async (historyId: string) => {
+    const selectedDriverId = historyDriverSelections[historyId];
+    if (!selectedDriverId) { setError('Selecione um motorista.'); return; }
+    setSavingHistoryDriverId(historyId); setError(null); setSuccess(null);
+    try {
+      const response = await fetch(`/api/history/${historyId}/driver`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'x-user-id': currentUser.token || currentUser.id }, body: JSON.stringify({ driverId: selectedDriverId }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Não foi possível destinar o motorista.');
+      setSuccess('Motorista destinado com sucesso.'); await fetchData();
+    } catch (err: any) { setError(err.message); } finally { setSavingHistoryDriverId(null); }
   };
 
   const handleDeleteSchedule = async (id: string) => {
@@ -2092,6 +2106,15 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs text-slate-600">
                         <p>Ida/Volta: <strong className="text-slate-800">{h.startDate.split('-').reverse().join('/')} até {h.endDate.split('-').reverse().join('/')}</strong></p>
                         <p>Transporte Utilizado: <strong className="text-slate-800">{h.vehicleDetails}</strong></p>
+                        <p className="col-span-1 md:col-span-2">Motorista: <strong className="text-slate-800">{h.driverName || 'Não destinado'}</strong>{h.driverAssignedBy && <span className="ml-1 text-blue-700 font-semibold">(motorista destinado por {h.driverAssignedBy})</span>}</p>
+                        {!h.driverName && (currentUser.profile === 'Coordenador' || currentUser.profile === 'Administrador') && (
+                          <div className="col-span-1 md:col-span-2 flex flex-wrap items-center gap-2 no-print">
+                            <select aria-label="Selecionar motorista para viagem concluída" value={historyDriverSelections[h.id] || ''} onChange={e => setHistoryDriverSelections(prev => ({ ...prev, [h.id]: e.target.value }))} className="px-3 py-2 border border-slate-200 rounded-lg bg-white text-xs">
+                              <option value="">Selecione o motorista...</option>{drivers.map(d => <option key={d.id} value={d.id}>{d.fullName}</option>)}
+                            </select>
+                            <button type="button" disabled={!historyDriverSelections[h.id] || savingHistoryDriverId === h.id} onClick={() => assignHistoryDriver(h.id)} className="px-3 py-2 rounded-lg bg-blue-600 text-white text-xs font-bold disabled:opacity-50">{savingHistoryDriverId === h.id ? 'Salvando...' : 'Destinar motorista'}</button>
+                          </div>
+                        )}
                         <p className="col-span-1 md:col-span-2">Hospital de Tratamento: <strong className="text-slate-800">{h.hospitalName}</strong></p>
                         <p>Tipo: <span className="font-medium">{h.requestType}</span></p>
                         <p>Criado originalmente por: <span className="font-medium text-slate-755">{h.createdByUserName}</span></p>

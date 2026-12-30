@@ -302,6 +302,7 @@ export class DatabaseManager {
               ALTER TABLE tfd_history_logs ADD COLUMN IF NOT EXISTS companion_phone_1 VARCHAR(100);
               ALTER TABLE tfd_history_logs ADD COLUMN IF NOT EXISTS companion_phone_2 VARCHAR(100);
               ALTER TABLE tfd_history_logs ADD COLUMN IF NOT EXISTS driver_name VARCHAR(255);
+              ALTER TABLE tfd_history_logs ADD COLUMN IF NOT EXISTS driver_assigned_by VARCHAR(255);
             `);
             await dbPool.query(`
               CREATE TABLE IF NOT EXISTS tfd_settings (
@@ -461,8 +462,8 @@ export class DatabaseManager {
               }
               for (const log of dbState.history) {
                 await dbPool.query(
-                  `INSERT INTO tfd_history_logs (id, patient_name, patient_cpf, start_date, end_date, vehicle_details, hospital_name, request_type, created_by_user_name, completed_at, completed_by_user_name, confirmation_status, confirmation_updated_by, confirmation_updated_at, patient_contact, companion_name, companion2_name, companion_phone_1, companion_phone_2, driver_name)
-                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) ON CONFLICT DO NOTHING`,
+                  `INSERT INTO tfd_history_logs (id, patient_name, patient_cpf, start_date, end_date, vehicle_details, hospital_name, request_type, created_by_user_name, completed_at, completed_by_user_name, confirmation_status, confirmation_updated_by, confirmation_updated_at, patient_contact, companion_name, companion2_name, companion_phone_1, companion_phone_2, driver_name, driver_assigned_by)
+                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21) ON CONFLICT DO NOTHING`,
                   [
                     log.id,
                     log.patientName,
@@ -478,7 +479,7 @@ export class DatabaseManager {
                     log.confirmationStatus || null,
                     log.confirmationUpdatedBy || null,
                     log.confirmationUpdatedAt || null,
-                    log.patientContact || null, log.companionName || null, log.companion2Name || null, log.companionPhone1 || null, log.companionPhone2 || null, log.driverName || null
+                    log.patientContact || null, log.companionName || null, log.companion2Name || null, log.companionPhone1 || null, log.companionPhone2 || null, log.driverName || null, log.driverAssignedBy || null
                   ]
                 );
               }
@@ -602,6 +603,7 @@ export class DatabaseManager {
                 companionPhone1: r.companion_phone_1 || undefined,
                 companionPhone2: r.companion_phone_2 || undefined,
                 driverName: r.driver_name || undefined,
+                driverAssignedBy: r.driver_assigned_by || undefined,
                 startDate: r.start_date,
                 endDate: r.end_date,
                 vehicleDetails: r.vehicle_details,
@@ -1065,12 +1067,13 @@ export class DatabaseManager {
   }
 
   public static saveHistory(log: HistoryLog): void {
-    dbState.history.push(log);
+    const existingIndex = dbState.history.findIndex(item => item.id === log.id);
+    if (existingIndex >= 0) dbState.history[existingIndex] = log; else dbState.history.push(log);
 
     if (pool) {
       pool.query(
-        `INSERT INTO tfd_history_logs (id, patient_name, patient_cpf, start_date, end_date, vehicle_details, hospital_name, request_type, created_by_user_name, completed_at, completed_by_user_name, confirmation_status, confirmation_updated_by, confirmation_updated_at, patient_contact, companion_name, companion2_name, companion_phone_1, companion_phone_2, driver_name)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+        `INSERT INTO tfd_history_logs (id, patient_name, patient_cpf, start_date, end_date, vehicle_details, hospital_name, request_type, created_by_user_name, completed_at, completed_by_user_name, confirmation_status, confirmation_updated_by, confirmation_updated_at, patient_contact, companion_name, companion2_name, companion_phone_1, companion_phone_2, driver_name, driver_assigned_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
          ON CONFLICT (id) DO UPDATE SET
            patient_name = EXCLUDED.patient_name,
            patient_cpf = EXCLUDED.patient_cpf,
@@ -1085,7 +1088,7 @@ export class DatabaseManager {
            confirmation_status = EXCLUDED.confirmation_status,
            confirmation_updated_by = EXCLUDED.confirmation_updated_by,
            confirmation_updated_at = EXCLUDED.confirmation_updated_at,
-           patient_contact = EXCLUDED.patient_contact, companion_name = EXCLUDED.companion_name, companion2_name = EXCLUDED.companion2_name, companion_phone_1 = EXCLUDED.companion_phone_1, companion_phone_2 = EXCLUDED.companion_phone_2, driver_name = EXCLUDED.driver_name`,
+           patient_contact = EXCLUDED.patient_contact, companion_name = EXCLUDED.companion_name, companion2_name = EXCLUDED.companion2_name, companion_phone_1 = EXCLUDED.companion_phone_1, companion_phone_2 = EXCLUDED.companion_phone_2, driver_name = EXCLUDED.driver_name, driver_assigned_by = EXCLUDED.driver_assigned_by`,
         [
           log.id,
           log.patientName,
@@ -1101,7 +1104,7 @@ export class DatabaseManager {
           log.confirmationStatus || null,
           log.confirmationUpdatedBy || null,
           log.confirmationUpdatedAt || null,
-                    log.patientContact || null, log.companionName || null, log.companion2Name || null, log.companionPhone1 || null, log.companionPhone2 || null, log.driverName || null
+                    log.patientContact || null, log.companionName || null, log.companion2Name || null, log.companionPhone1 || null, log.companionPhone2 || null, log.driverName || null, log.driverAssignedBy || null
         ]
       ).catch(e => console.error('PostgreSQL saveHistory failed:', e));
     } else {

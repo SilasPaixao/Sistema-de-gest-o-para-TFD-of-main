@@ -1036,6 +1036,21 @@ async function startServer() {
     return res.json({ message: 'Veículo e motorista atualizados com sucesso.', schedule });
   });
 
+  // Permite que coordenadores destinem motorista a viagens já arquivadas no histórico.
+  app.patch('/api/history/:id/driver', (req, res) => {
+    const user = getRequestUser(req);
+    if (!user || (user.profile !== 'Administrador' && user.profile !== 'Coordenador')) return res.status(403).json({ error: 'Apenas coordenadores e administradores podem destinar motorista.' });
+    const historyItem = DatabaseManager.getHistory().find(item => item.id === req.params.id);
+    if (!historyItem) return res.status(404).json({ error: 'Viagem não encontrada no histórico.' });
+    const { driverId } = req.body;
+    const driver = DatabaseManager.getDrivers().find(item => item.id === driverId);
+    if (!driver) return res.status(404).json({ error: 'Selecione um motorista válido.' });
+    historyItem.driverName = driver.fullName;
+    historyItem.driverAssignedBy = user.name;
+    DatabaseManager.saveHistory(historyItem);
+    return res.json({ message: 'Motorista destinado e registrado no histórico.', history: historyItem });
+  });
+
   app.put('/api/schedules/:id', (req, res) => {
     const user = getRequestUser(req);
     if (!user) return res.status(401).json({ error: 'Não autorizado' });
