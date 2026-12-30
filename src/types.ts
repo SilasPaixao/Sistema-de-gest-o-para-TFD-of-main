@@ -52,6 +52,19 @@ export type RequestMedicalType = 'Consulta/Exame' | 'Cirurgia' | 'Procedimento e
 
 export type ConfirmationStatus = 'pendente' | 'confirmado' | 'sem_contato' | 'desistencia';
 
+export interface ScheduleEditChange {
+  field: string;
+  before: string;
+  after: string;
+}
+
+export interface ScheduleEditRecord {
+  editedByUserId: string;
+  editedByUserName: string;
+  editedAt: string;
+  changes: ScheduleEditChange[];
+}
+
 export interface Schedule {
   id: string;
   patientName: string;
@@ -79,6 +92,7 @@ export interface Schedule {
   createdByUserId: string;
   createdByUserName: string;
   createdAt: string;
+  editHistory?: ScheduleEditRecord[];
   companionName?: string;
   companion2Name?: string;
   companionPhone1?: string;
@@ -119,6 +133,7 @@ export interface HistoryLog {
   confirmationStatus?: ConfirmationStatus;
   confirmationUpdatedBy?: string;
   confirmationUpdatedAt?: string;
+  editHistory?: ScheduleEditRecord[];
 }
 
 

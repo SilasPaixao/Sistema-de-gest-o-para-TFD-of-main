@@ -1080,8 +1080,8 @@ async function startServer() {
       return res.status(440).json({ error: 'Agendamento não encontrado' });
     }
 
-    if (existingSched.createdByUserId !== user.id && user.profile !== 'Administrador') {
-      return res.status(403).json({ error: 'Permissão negada. Apenas quem criou este agendamento ou um Administrador pode alterá-lo.' });
+    if (user.profile !== 'Administrador' && user.profile !== 'Coordenador' && existingSched.createdByUserId !== user.id) {
+      return res.status(403).json({ error: 'Permissão negada para editar este agendamento.' });
     }
 
     const { patientName, patientCpf, patientAddress, patientContact, pickupLocation, patientAge, patientProblemType, startDate, endDate, appointmentTime, destinationCity, tripType, vehicleId, returnVehicleId, driverId, returnDriverId, hospitalId, requestType, recurrentTypeDetails, companionName, companion2Name, companionPhone1, companionPhone2, isBedridden, originHospitalId, vehicleUnavailable } = req.body;
@@ -1221,6 +1221,65 @@ async function startServer() {
       }
     }
 
+    // Registra auditoria apenas dos campos que realmente foram alterados.
+    const auditFields: Array<[string, string, unknown, unknown]> = [
+      ['Nome do paciente', 'patientName', existingSched.patientName, patientName.trim()],
+      ['CPF do paciente', 'patientCpf', existingSched.patientCpf || '', formatCPF(cleanCpf)],
+      ['Endereço', 'patientAddress', existingSched.patientAddress || '', patientAddress?.trim() || ''],
+      ['Contato do paciente', 'patientContact', existingSched.patientContact || '', patientContact?.trim() || ''],
+      ['Local de espera', 'pickupLocation', existingSched.pickupLocation || '', pickupLocation || ''],
+      ['Idade do paciente', 'patientAge', existingSched.patientAge ?? '', patientAge !== undefined && patientAge !== null && patientAge !== '' ? Number(patientAge) : ''],
+      ['Tipo de problema', 'patientProblemType', existingSched.patientProblemType || '', patientProblemType?.trim() || ''],
+      ['Data da viagem', 'startDate', existingSched.startDate, startDate],
+      ['Data de retorno', 'endDate', existingSched.endDate, endDate],
+      ['Horário de atendimento', 'appointmentTime', existingSched.appointmentTime || '', appointmentTime || ''],
+      ['Cidade de destino', 'destinationCity', existingSched.destinationCity || '', destinationCity.trim()],
+      ['Tipo de viagem', 'tripType', existingSched.tripType || 'ida_e_volta', tripType || 'ida_e_volta'],
+      ['Veículo', 'vehicleId', existingSched.vehicleId, vehicleId],
+      ['Veículo de retorno', 'returnVehicleId', existingSched.returnVehicleId || existingSched.vehicleId, finalReturnVehicleId],
+      ['Motorista', 'driverId', existingSched.driverId || '', driverId || ''],
+      ['Motorista de retorno', 'returnDriverId', existingSched.returnDriverId || '', returnDriverId || ''],
+      ['Hospital', 'hospitalId', existingSched.hospitalId, hospitalId],
+      ['Tipo de solicitação', 'requestType', existingSched.requestType, requestType],
+      ['Detalhes recorrentes', 'recurrentTypeDetails', existingSched.recurrentTypeDetails || '', requestType === 'Procedimento especializado recorrente' ? recurrentTypeDetails : ''],
+      ['Acompanhante 1', 'companionName', existingSched.companionName || '', companionName || ''],
+      ['Acompanhante 2', 'companion2Name', existingSched.companion2Name || '', companion2Name || ''],
+      ['Contato do acompanhante 1', 'companionPhone1', existingSched.companionPhone1 || '', companionPhone1 || ''],
+      ['Contato do acompanhante 2', 'companionPhone2', existingSched.companionPhone2 || '', companionPhone2 || ''],
+      ['Paciente acamado', 'isBedridden', Boolean(existingSched.isBedridden), Boolean(isBedridden)],
+      ['Hospital de origem', 'originHospitalId', existingSched.originHospitalId || '', isRegulation ? originHospitalId : ''],
+      ['Veículo indisponível na data', 'vehicleUnavailable', Boolean(existingSched.vehicleUnavailable), blocksVehicle]
+    ];
+    const changes = auditFields
+      .filter(([, , before, after]) => String(before ?? '') !== String(after ?? ''))
+      .map(([label, key, before, after]) => {
+        const display = (value: unknown, field: string): string => {
+          if (value === '' || value === undefined || value === null) return 'Não informado';
+          if (field === 'vehicleId' || field === 'returnVehicleId') {
+            const v = vehicles.find(item => item.id === String(value));
+            return v ? `${v.brand} ${v.model} (${v.plate})` : String(value);
+          }
+          if (field === 'driverId' || field === 'returnDriverId') {
+            return DatabaseManager.getDrivers().find(item => item.id === String(value))?.fullName || String(value);
+          }
+          if (field === 'hospitalId') return DatabaseManager.getHospitals().find(item => item.id === String(value))?.name || String(value);
+          if (field === 'pickupLocation') return value === 'casa' ? 'Em casa' : value === 'casa_apoio' ? 'Casa de Apoio' : 'Não informado';
+          if (field === 'startDate' || field === 'endDate') return String(value).split('-').reverse().join('/');
+          if (field === 'isBedridden' || field === 'vehicleUnavailable') return value ? 'Sim' : 'Não';
+          return String(value);
+        };
+        return { field: label, before: display(before, key), after: display(after, key) };
+      });
+
+    if (changes.length > 0) {
+      existingSched.editHistory = [...(existingSched.editHistory || []), {
+        editedByUserId: user.id,
+        editedByUserName: user.name,
+        editedAt: new Date().toISOString(),
+        changes
+      }];
+    }
+
     // Update fields
     existingSched.patientName = patientName.trim();
     existingSched.patientCpf = formatCPF(cleanCpf);
@@ -1311,7 +1370,8 @@ async function startServer() {
       completedByUserName: user.name,
       confirmationStatus: sched.confirmationStatus || 'pendente',
       confirmationUpdatedBy: sched.confirmationUpdatedBy,
-      confirmationUpdatedAt: sched.confirmationUpdatedAt
+      confirmationUpdatedAt: sched.confirmationUpdatedAt,
+      editHistory: sched.editHistory || []
     };
 
     // Remove from active schedules

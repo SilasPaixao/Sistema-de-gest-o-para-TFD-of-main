@@ -272,6 +272,7 @@ export class DatabaseManager {
               ALTER TABLE tfd_schedules ADD COLUMN IF NOT EXISTS vehicle_unavailable BOOLEAN DEFAULT FALSE;
               ALTER TABLE tfd_schedules ADD COLUMN IF NOT EXISTS vehicle_released_at VARCHAR(255);
               ALTER TABLE tfd_schedules ADD COLUMN IF NOT EXISTS is_bedridden BOOLEAN DEFAULT FALSE;
+              ALTER TABLE tfd_schedules ADD COLUMN IF NOT EXISTS edit_history TEXT;
               ALTER TABLE tfd_vehicles ADD COLUMN IF NOT EXISTS order_position INTEGER NOT NULL DEFAULT 0;
               ALTER TABLE tfd_vehicles ADD COLUMN IF NOT EXISTS in_repair BOOLEAN NOT NULL DEFAULT FALSE;
               ALTER TABLE tfd_vehicles ADD COLUMN IF NOT EXISTS vagas_acamados INTEGER;
@@ -308,6 +309,7 @@ export class DatabaseManager {
               ALTER TABLE tfd_history_logs ADD COLUMN IF NOT EXISTS companion_phone_2 VARCHAR(100);
               ALTER TABLE tfd_history_logs ADD COLUMN IF NOT EXISTS driver_name VARCHAR(255);
               ALTER TABLE tfd_history_logs ADD COLUMN IF NOT EXISTS driver_assigned_by VARCHAR(255);
+              ALTER TABLE tfd_history_logs ADD COLUMN IF NOT EXISTS edit_history TEXT;
             `);
             await dbPool.query(`
               CREATE TABLE IF NOT EXISTS tfd_settings (
@@ -587,6 +589,7 @@ export class DatabaseManager {
                 createdByUserId: r.created_by_user_id,
                 createdByUserName: r.created_by_user_name,
                 createdAt: r.created_at,
+                editHistory: (() => { try { return r.edit_history ? JSON.parse(r.edit_history) : []; } catch { return []; } })(),
                 companionName: r.companion_name || undefined,
                 companion2Name: r.companion2_name || undefined,
                 companionPhone1: r.companion_phone_1 || undefined,
@@ -627,7 +630,8 @@ export class DatabaseManager {
                 completedByUserName: r.completed_by_user_name,
                 confirmationStatus: r.confirmation_status || undefined,
                 confirmationUpdatedBy: r.confirmation_updated_by || undefined,
-                confirmationUpdatedAt: r.confirmation_updated_at || undefined
+                confirmationUpdatedAt: r.confirmation_updated_at || undefined,
+                editHistory: (() => { try { return r.edit_history ? JSON.parse(r.edit_history) : []; } catch { return []; } })()
               }));
 
               // Load settings
@@ -961,9 +965,9 @@ export class DatabaseManager {
           is_deletion_pending, deletion_requested_at, deletion_requested_by_user_id, deletion_requested_by_user_name, deleted_by_admin_name,
           companion_name, companion_phone_1, companion_phone_2, companion2_name,
           confirmation_status, confirmation_updated_by, confirmation_updated_at, trip_type,
-          origin_hospital_id, vehicle_unavailable, vehicle_released_at, is_bedridden
+          origin_hospital_id, vehicle_unavailable, vehicle_released_at, is_bedridden, edit_history
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35)
          ON CONFLICT (id) DO UPDATE SET
            patient_name = EXCLUDED.patient_name,
            patient_cpf = EXCLUDED.patient_cpf,
@@ -994,7 +998,8 @@ export class DatabaseManager {
            origin_hospital_id = EXCLUDED.origin_hospital_id,
            vehicle_unavailable = EXCLUDED.vehicle_unavailable,
            vehicle_released_at = EXCLUDED.vehicle_released_at,
-           is_bedridden = EXCLUDED.is_bedridden`,
+           is_bedridden = EXCLUDED.is_bedridden,
+           edit_history = EXCLUDED.edit_history`,
         [
           schedule.id,
           schedule.patientName,
@@ -1029,7 +1034,8 @@ export class DatabaseManager {
           schedule.originHospitalId || null,
           schedule.vehicleUnavailable || false,
           schedule.vehicleReleasedAt || null,
-          schedule.isBedridden || false
+          schedule.isBedridden || false,
+          JSON.stringify(schedule.editHistory || [])
         ]
       ).catch(e => console.error('PostgreSQL saveSchedule failed:', e));
     } else {
@@ -1088,8 +1094,8 @@ export class DatabaseManager {
 
     if (pool) {
       pool.query(
-        `INSERT INTO tfd_history_logs (id, patient_name, patient_cpf, start_date, end_date, vehicle_details, hospital_name, request_type, created_by_user_name, completed_at, completed_by_user_name, confirmation_status, confirmation_updated_by, confirmation_updated_at, patient_contact, pickup_location, companion_name, companion2_name, companion_phone_1, companion_phone_2, driver_name, driver_assigned_by, patient_address, appointment_time)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
+        `INSERT INTO tfd_history_logs (id, patient_name, patient_cpf, start_date, end_date, vehicle_details, hospital_name, request_type, created_by_user_name, completed_at, completed_by_user_name, confirmation_status, confirmation_updated_by, confirmation_updated_at, patient_contact, pickup_location, companion_name, companion2_name, companion_phone_1, companion_phone_2, driver_name, driver_assigned_by, patient_address, appointment_time, edit_history)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)
          ON CONFLICT (id) DO UPDATE SET
            patient_name = EXCLUDED.patient_name,
            patient_cpf = EXCLUDED.patient_cpf,
@@ -1104,7 +1110,7 @@ export class DatabaseManager {
            confirmation_status = EXCLUDED.confirmation_status,
            confirmation_updated_by = EXCLUDED.confirmation_updated_by,
            confirmation_updated_at = EXCLUDED.confirmation_updated_at,
-           patient_contact = EXCLUDED.patient_contact, pickup_location = EXCLUDED.pickup_location, companion_name = EXCLUDED.companion_name, companion2_name = EXCLUDED.companion2_name, companion_phone_1 = EXCLUDED.companion_phone_1, companion_phone_2 = EXCLUDED.companion_phone_2, driver_name = EXCLUDED.driver_name, driver_assigned_by = EXCLUDED.driver_assigned_by, patient_address = EXCLUDED.patient_address, appointment_time = EXCLUDED.appointment_time`,
+           patient_contact = EXCLUDED.patient_contact, pickup_location = EXCLUDED.pickup_location, companion_name = EXCLUDED.companion_name, companion2_name = EXCLUDED.companion2_name, companion_phone_1 = EXCLUDED.companion_phone_1, companion_phone_2 = EXCLUDED.companion_phone_2, driver_name = EXCLUDED.driver_name, driver_assigned_by = EXCLUDED.driver_assigned_by, patient_address = EXCLUDED.patient_address, appointment_time = EXCLUDED.appointment_time, edit_history = EXCLUDED.edit_history`,
         [
           log.id,
           log.patientName,
@@ -1120,7 +1126,7 @@ export class DatabaseManager {
           log.confirmationStatus || null,
           log.confirmationUpdatedBy || null,
           log.confirmationUpdatedAt || null,
-                    log.patientContact || null, log.pickupLocation || null, log.companionName || null, log.companion2Name || null, log.companionPhone1 || null, log.companionPhone2 || null, log.driverName || null, log.driverAssignedBy || null, log.patientAddress || null, log.appointmentTime || null
+                    log.patientContact || null, log.pickupLocation || null, log.companionName || null, log.companion2Name || null, log.companionPhone1 || null, log.companionPhone2 || null, log.driverName || null, log.driverAssignedBy || null, log.patientAddress || null, log.appointmentTime || null, JSON.stringify(log.editHistory || [])
         ]
       ).catch(e => console.error('PostgreSQL saveHistory failed:', e));
     } else {

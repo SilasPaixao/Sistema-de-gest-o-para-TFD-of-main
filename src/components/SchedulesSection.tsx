@@ -67,6 +67,7 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
   const [savingAssignment, setSavingAssignment] = useState(false);
   const [historyDriverSelections, setHistoryDriverSelections] = useState<Record<string, string>>({});
   const [savingHistoryDriverId, setSavingHistoryDriverId] = useState<string | null>(null);
+  const [selectedEditAudit, setSelectedEditAudit] = useState<{ patientName: string; edit: NonNullable<Schedule['editHistory']>[number] } | null>(null);
 
   // Conclude State
   const [concludingScheduleId, setConcludingScheduleId] = useState<string | null>(null);
@@ -1696,7 +1697,7 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
                   const isCreator = s.createdByUserId === currentUser.id;
                   const isAdmin = currentUser.profile === 'Administrador';
                   const isCoordinator = currentUser.profile === 'Coordenador';
-                  const canEdit = (isCreator || isAdmin || (isCoordinator && !s.pickupLocation)) && !s.isDeletionPending;
+                  const canEdit = (isCreator || isAdmin || isCoordinator) && !s.isDeletionPending;
                   const canChangeAssignment = (isCoordinator || isAdmin) && !s.isDeletionPending;
                   const isPastReturn = s.endDate <= todayStr;
 
@@ -2016,7 +2017,10 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
 
                       {/* Footer audit creator detail trail */}
                       <div className="mt-4 pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-[10px] text-slate-400 font-mono">
-                        <p>Responsável pelo Agendamento: <span className="font-semibold text-slate-700">@{s.createdByUserName}</span></p>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <p>Responsável pelo Agendamento: <span className="font-semibold text-slate-700">@{s.createdByUserName}</span></p>
+                          {(s.editHistory || []).map((edit, editIndex) => <button key={`${s.id}-edit-${editIndex}`} type="button" onClick={() => setSelectedEditAudit({ patientName: s.patientName, edit })} className="text-blue-700 hover:text-blue-900 underline underline-offset-2 font-semibold" title="Ver campos alterados">Editado por {edit.editedByUserName} em {new Date(edit.editedAt).toLocaleDateString('pt-BR')} às {new Date(edit.editedAt).toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'})}</button>)}
+                        </div>
                         <p>Registrado em: {new Date(s.createdAt).toLocaleDateString('pt-BR')} às {new Date(s.createdAt).toLocaleTimeString('pt-BR', {hour: '2-digit', minute:'2-digit'})}</p>
                       </div>
 
@@ -2140,6 +2144,7 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
                         <p className="col-span-1 md:col-span-2">Hospital de Tratamento: <strong className="text-slate-800">{h.hospitalName}</strong></p>
                         <p>Tipo: <span className="font-medium">{h.requestType}</span></p>
                         <p>Criado originalmente por: <span className="font-medium text-slate-755">{h.createdByUserName}</span></p>
+                        {(h.editHistory || []).map((edit, editIndex) => <p key={`${h.id}-history-edit-${editIndex}`} className="col-span-1 md:col-span-2"> <button type="button" onClick={() => setSelectedEditAudit({ patientName: h.patientName, edit })} className="text-blue-700 hover:text-blue-900 underline underline-offset-2 font-semibold">Editado por {edit.editedByUserName} em {new Date(edit.editedAt).toLocaleDateString('pt-BR')} às {new Date(edit.editedAt).toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'})}</button></p>)}
 
                         {/* Bloco de Registro do Status de Confirmação no Histórico */}
                         <div className="col-span-1 md:col-span-2 p-2.5 rounded-xl bg-white border border-slate-200/90 flex flex-col sm:flex-row sm:items-center justify-between text-xs gap-1.5 shadow-2xs mt-1">
@@ -2276,6 +2281,30 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
         </div>
       )}
 
+
+      {selectedEditAudit && (
+        <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 no-print" role="dialog" aria-modal="true" aria-label="Detalhes da edição">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[85vh] overflow-hidden flex flex-col">
+            <div className="flex items-start justify-between gap-3 p-5 border-b border-slate-100">
+              <div>
+                <h3 className="text-lg font-extrabold text-slate-900">Detalhes da edição</h3>
+                <p className="text-xs text-slate-500 mt-1">Paciente: {selectedEditAudit.patientName}</p>
+                <p className="text-xs text-slate-600 mt-1">Editado por <strong>{selectedEditAudit.edit.editedByUserName}</strong> em {new Date(selectedEditAudit.edit.editedAt).toLocaleDateString('pt-BR')} às {new Date(selectedEditAudit.edit.editedAt).toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'})}</p>
+              </div>
+              <button type="button" onClick={() => setSelectedEditAudit(null)} className="p-1.5 text-slate-400 hover:bg-slate-100 rounded-lg" aria-label="Fechar"><X className="h-5 w-5" /></button>
+            </div>
+            <div className="overflow-y-auto p-5">
+              <div className="overflow-x-auto rounded-xl border border-slate-200">
+                <table className="w-full text-sm">
+                  <thead className="bg-slate-50 text-slate-600"><tr><th className="text-left p-3">Campo editado</th><th className="text-left p-3">Valor anterior</th><th className="text-left p-3">Novo valor</th></tr></thead>
+                  <tbody>{selectedEditAudit.edit.changes.map((change, index) => <tr key={`${change.field}-${index}`} className="border-t border-slate-100"><td className="p-3 font-semibold text-slate-700">{change.field}</td><td className="p-3 text-slate-500">{change.before}</td><td className="p-3 text-slate-900">{change.after}</td></tr>)}</tbody>
+                </table>
+              </div>
+            </div>
+            <div className="p-4 border-t border-slate-100 flex justify-end"><button type="button" onClick={() => setSelectedEditAudit(null)} className="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg">Fechar</button></div>
+          </div>
+        </div>
+      )}
 
       {assignmentSchedule && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
