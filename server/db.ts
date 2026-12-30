@@ -6,8 +6,8 @@
 import fs from 'fs';
 import path from 'path';
 import pg from 'pg';
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
-import { DbSchema, User, Vehicle, Driver, Hospital, Schedule, HistoryLog, SystemSettings, VehicleChecklist } from '../src/types.js';
+import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { DbSchema, User, Vehicle, Driver, Hospital, Schedule, HistoryLog, SystemSettings, VehicleChecklist, Tutorial } from '../src/types.js';
 import { todayISO } from '../src/utils/regulation.js';
 
 const { Pool } = pg;
@@ -35,6 +35,7 @@ const defaultDb: {
   history: HistoryLog[];
   settings: SystemSettings;
   checklists: VehicleChecklist[];
+  tutorials: Tutorial[];
 } = {
   users: [
     {
@@ -56,7 +57,8 @@ const defaultDb: {
     backupFolder: 'backups',
     lastBackupDate: ''
   },
-  checklists: []
+  checklists: [],
+  tutorials: []
 };
 
 // In-memory cache synced with either PostgreSQL or local json db
@@ -71,7 +73,8 @@ let dbState = {
     backupFolder: 'backups',
     lastBackupDate: ''
   } as SystemSettings,
-  checklists: [] as VehicleChecklist[]
+  checklists: [] as VehicleChecklist[],
+  tutorials: [] as Tutorial[]
 };
 
 let pool: pg.Pool | null = null;
@@ -135,7 +138,7 @@ function getS3Client(): S3Client | null {
     return null;
   }
 
-  if (bucket && accessKeyId && secretAccessKey) {
+  if (accessKeyId && secretAccessKey) {
     const s3Config: any = {
       credentials: {
         accessKeyId,
@@ -252,6 +255,7 @@ export class DatabaseManager {
               ALTER TABLE tfd_schedules ADD COLUMN IF NOT EXISTS deletion_requested_by_user_name VARCHAR(255);
               ALTER TABLE tfd_schedules ADD COLUMN IF NOT EXISTS deleted_by_admin_name VARCHAR(255);
               ALTER TABLE tfd_schedules ADD COLUMN IF NOT EXISTS companion_name VARCHAR(255);
+              ALTER TABLE tfd_schedules ADD COLUMN IF NOT EXISTS companion2_name VARCHAR(255);
               ALTER TABLE tfd_schedules ADD COLUMN IF NOT EXISTS companion_phone_1 VARCHAR(50);
               ALTER TABLE tfd_schedules ADD COLUMN IF NOT EXISTS companion_phone_2 VARCHAR(50);
               ALTER TABLE tfd_schedules ADD COLUMN IF NOT EXISTS confirmation_status VARCHAR(50) DEFAULT 'pendente';
@@ -380,6 +384,7 @@ export class DatabaseManager {
               dbState.schedules = initialData.schedules || [];
               dbState.history = initialData.history || [];
               dbState.settings = initialData.settings || defaultDb.settings;
+              dbState.tutorials = initialData.tutorials || [];
 
               // Insert into PG
               for (const u of dbState.users) {
@@ -471,6 +476,11 @@ export class DatabaseManager {
                  VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
                 ['settings', JSON.stringify(dbState.settings)]
               );
+              await dbPool.query(
+                `INSERT INTO tfd_settings (key, value)
+                 VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+                ['tutorials', JSON.stringify(dbState.tutorials || [])]
+              );
 
               logger('PostgreSQL seeded and migrated successfully!');
             } else {
@@ -554,6 +564,7 @@ export class DatabaseManager {
                 createdByUserName: r.created_by_user_name,
                 createdAt: r.created_at,
                 companionName: r.companion_name || undefined,
+                companion2Name: r.companion2_name || undefined,
                 companionPhone1: r.companion_phone_1 || undefined,
                 companionPhone2: r.companion_phone_2 || undefined,
                 isDeletionPending: r.is_deletion_pending === true,
@@ -596,6 +607,9 @@ export class DatabaseManager {
               } else {
                 dbState.settings = defaultDb.settings;
               }
+              const tutorialsRes = await dbPool.query('SELECT value FROM tfd_settings WHERE key = $1', ['tutorials']);
+              try { dbState.tutorials = tutorialsRes.rowCount ? JSON.parse(tutorialsRes.rows[0].value) : []; }
+              catch { dbState.tutorials = []; }
 
               // Load checklists
               const checklistsRows = (await dbPool.query('SELECT * FROM tfd_checklists')).rows;
@@ -708,6 +722,7 @@ export class DatabaseManager {
         dbState.history = data.history || [];
         dbState.settings = data.settings;
         dbState.checklists = data.checklists || [];
+        dbState.tutorials = data.tutorials || [];
 
         if (updated) {
           fs.writeFileSync(DB_FILE, JSON.stringify(data, null, 2), 'utf-8');
@@ -908,11 +923,11 @@ export class DatabaseManager {
           id, patient_name, patient_cpf, start_date, end_date, vehicle_id, return_vehicle_id, driver_id, return_driver_id, hospital_id, request_type, recurrent_type_details, 
           created_by_user_id, created_by_user_name, created_at, 
           is_deletion_pending, deletion_requested_at, deletion_requested_by_user_id, deletion_requested_by_user_name, deleted_by_admin_name,
-          companion_name, companion_phone_1, companion_phone_2,
+          companion_name, companion_phone_1, companion_phone_2, companion2_name,
           confirmation_status, confirmation_updated_by, confirmation_updated_at, trip_type,
           origin_hospital_id, vehicle_unavailable, vehicle_released_at, is_bedridden
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32)
          ON CONFLICT (id) DO UPDATE SET
            patient_name = EXCLUDED.patient_name,
            patient_cpf = EXCLUDED.patient_cpf,
@@ -936,6 +951,7 @@ export class DatabaseManager {
            companion_name = EXCLUDED.companion_name,
            companion_phone_1 = EXCLUDED.companion_phone_1, confirmation_status = EXCLUDED.confirmation_status, confirmation_updated_by = EXCLUDED.confirmation_updated_by, confirmation_updated_at = EXCLUDED.confirmation_updated_at,
            companion_phone_2 = EXCLUDED.companion_phone_2,
+           companion2_name = EXCLUDED.companion2_name,
            trip_type = EXCLUDED.trip_type,
            origin_hospital_id = EXCLUDED.origin_hospital_id,
            vehicle_unavailable = EXCLUDED.vehicle_unavailable,
@@ -965,6 +981,7 @@ export class DatabaseManager {
           schedule.companionName || null,
           schedule.companionPhone1 || null,
           schedule.companionPhone2 || null,
+          schedule.companion2Name || null,
           schedule.confirmationStatus || 'pendente',
           schedule.confirmationUpdatedBy || null,
           schedule.confirmationUpdatedAt || null,
@@ -1280,6 +1297,41 @@ export class DatabaseManager {
         error: e.message
       };
     }
+  }
+
+  public static getTutorials(): Tutorial[] {
+    return dbState.tutorials || [];
+  }
+
+  public static saveTutorials(tutorials: Tutorial[]): void {
+    dbState.tutorials = tutorials;
+    if (pool) {
+      pool.query(
+        `INSERT INTO tfd_settings (key, value) VALUES ($1, $2)
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+        ['tutorials', JSON.stringify(tutorials)]
+      ).catch(e => console.error('PostgreSQL saveTutorials failed:', e));
+    } else {
+      this.syncToFile();
+    }
+  }
+
+  public static async uploadTutorialVideo(key: string, body: Buffer, contentType: string): Promise<void> {
+    const client = getS3Client();
+    if (!client) throw new Error('MinIO/S3 não configurado. Verifique S3_ENDPOINT, S3_ACCESS_KEY_ID e S3_SECRET_ACCESS_KEY.');
+    await client.send(new PutObjectCommand({ Bucket: 'tutoriais', Key: key, Body: body, ContentType: contentType }));
+  }
+
+  public static async getTutorialVideo(key: string) {
+    const client = getS3Client();
+    if (!client) throw new Error('MinIO/S3 não configurado. Verifique as variáveis S3.');
+    return client.send(new GetObjectCommand({ Bucket: 'tutoriais', Key: key }));
+  }
+
+  public static async deleteTutorialVideo(key: string): Promise<void> {
+    const client = getS3Client();
+    if (!client) throw new Error('MinIO/S3 não configurado. Verifique as variáveis S3.');
+    await client.send(new DeleteObjectCommand({ Bucket: 'tutoriais', Key: key }));
   }
 
   public static getRawState(): any {

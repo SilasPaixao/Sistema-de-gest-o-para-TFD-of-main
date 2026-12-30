@@ -54,7 +54,12 @@ export interface Schedule {
   id: string;
   patientName: string;
   patientCpf: string;
+  patientAddress?: string;
+  patientAge?: number;
+  patientProblemType?: string;
   startDate: string; // YYYY-MM-DD
+  appointmentTime?: string; // Horário do atendimento do paciente (HH:mm)
+  destinationCity?: string; // Cidade de destino da viagem
   endDate: string; // YYYY-MM-DD
   tripType?: 'ida_e_volta' | 'apenas_ida' | 'apenas_retorno' | 'regulacao';
   originHospitalId?: string; // Regulação: onde o motorista busca o paciente
@@ -71,6 +76,7 @@ export interface Schedule {
   createdByUserName: string;
   createdAt: string;
   companionName?: string;
+  companion2Name?: string;
   companionPhone1?: string;
   companionPhone2?: string;
   isBedridden?: boolean;
@@ -99,6 +105,17 @@ export interface HistoryLog {
   confirmationStatus?: ConfirmationStatus;
   confirmationUpdatedBy?: string;
   confirmationUpdatedAt?: string;
+}
+
+
+export interface Tutorial {
+  id: string;
+  title: string;
+  objectKey: string;
+  contentType: string;
+  fileName: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface SystemSettings {

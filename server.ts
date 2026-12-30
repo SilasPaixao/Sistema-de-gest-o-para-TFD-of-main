@@ -4,11 +4,12 @@
  */
 
 import express from 'express';
+import { randomUUID } from 'crypto';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import jwt from 'jsonwebtoken';
 import { DatabaseManager, getTodayString, DbUser } from './server/db.js';
-import { Vehicle, Driver, Hospital, Schedule, HistoryLog, UserProfile, RequestMedicalType, VehicleChecklist } from './src/types.js';
+import { Vehicle, Driver, Hospital, Schedule, HistoryLog, UserProfile, RequestMedicalType, VehicleChecklist, Tutorial } from './src/types.js';
 import { validateCPF, formatCPF } from './src/utils/cpf.js';
 import { parseDrivers, parseVehicles, BatchResult } from './server/batchImport.js';
 import { isAmbulance, isRealPlate } from './src/utils/vehicle.js';
@@ -18,12 +19,31 @@ const JWT_SECRET = process.env.JWT_SECRET || 'fallback-tfd-super-secret-key-1234
 
 const PORT = 3000;
 
+const normalizeCity = (value: unknown): string => String(value || '')
+  .trim()
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .toLocaleLowerCase('pt-BR');
+
+const hasVehicleCityConflict = (schedules: Schedule[], vehicleIds: string[], startDate: string, endDate: string, city: string, excludeId?: string): Schedule | undefined => {
+  const requestedCity = normalizeCity(city);
+  if (!requestedCity) return undefined;
+  return schedules.find(item => {
+    if (item.id === excludeId || item.isDeletionPending || item.vehicleReleasedAt) return false;
+    const itemCity = normalizeCity(item.destinationCity);
+    if (!itemCity || itemCity === requestedCity) return false;
+    const overlaps = item.startDate <= endDate && item.endDate >= startDate;
+    const allocatedVehicles = [item.vehicleId, item.returnVehicleId || item.vehicleId];
+    return overlaps && allocatedVehicles.some(id => vehicleIds.includes(id));
+  });
+};
+
 async function startServer() {
   // Initialize Database
   await DatabaseManager.init();
 
   const app = express();
-  app.use(express.json({ limit: '50mb' }));
+  app.use(express.json({ limit: '250mb' }));
   app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
   // Disable caching on API endpoints to prevent compression mismatch and decoding issues
@@ -516,7 +536,7 @@ async function startServer() {
       const sStart = new Date(s.startDate);
       const sEnd = new Date(s.endDate);
 
-      const seats = (s.companionName && s.companionName.trim().length > 0) ? 2 : 1;
+      const seats = 1 + (s.companionName?.trim() ? 1 : 0) + (s.companion2Name?.trim() ? 1 : 0);
 
       // Add occupancy to overlapping days
       for (const dateYMD in occupancy) {
@@ -767,7 +787,7 @@ async function startServer() {
     const user = getRequestUser(req);
     if (!user) return res.status(401).json({ error: 'Não autorizado' });
 
-    const { patientName, patientCpf, startDate, endDate, tripType, vehicleId, returnVehicleId, driverId, returnDriverId, hospitalId, requestType, recurrentTypeDetails, companionName, companionPhone1, companionPhone2, isBedridden, originHospitalId, vehicleUnavailable } = req.body;
+    const { patientName, patientCpf, patientAddress, patientAge, patientProblemType, startDate, endDate, appointmentTime, destinationCity, tripType, vehicleId, returnVehicleId, driverId, returnDriverId, hospitalId, requestType, recurrentTypeDetails, companionName, companion2Name, companionPhone1, companionPhone2, isBedridden, originHospitalId, vehicleUnavailable } = req.body;
     
     if (!patientName?.trim() || !startDate || !endDate || !vehicleId || !hospitalId || !requestType) {
       return res.status(400).json({ error: 'Preencha o nome do paciente, a data, o veículo e o hospital.' });
@@ -805,6 +825,13 @@ async function startServer() {
     const returnVehicle = vehicles.find(v => v.id === finalReturnVehicleId);
     if (!returnVehicle) {
       return res.status(404).json({ error: 'Veículo de volta não encontrado' });
+    }
+    if (!destinationCity?.trim()) {
+      return res.status(400).json({ error: 'Informe a cidade de destino da viagem.' });
+    }
+    const cityConflict = hasVehicleCityConflict(DatabaseManager.getSchedules(), [vehicleId, finalReturnVehicleId], startDate, endDate, destinationCity);
+    if (cityConflict) {
+      return res.status(409).json({ error: `Este veículo já possui viagem para ${cityConflict.destinationCity} nesta data. Não é permitido misturar destinos: escolha outro veículo ou agende para outro dia.` });
     }
 
     // Veículo que saiu em regulação não recebe novas alocações na data
@@ -857,7 +884,7 @@ async function startServer() {
     }
 
     // Calculate seats needed for this request (patient + companion if present)
-    const seatsNeeded = (companionName && companionName.trim().length > 0) ? 2 : 1;
+    const seatsNeeded = 1 + (companionName?.trim() ? 1 : 0) + (companion2Name?.trim() ? 1 : 0);
 
     // Check outbound vehicle occupancy (on its active days)
     const outboundOccupancy = getOccupancyOnDates(vehicleId, startDate, endDate);
@@ -895,8 +922,13 @@ async function startServer() {
       id: 'schedule-' + Math.random().toString(36).substr(2, 9),
       patientName: patientName.trim(),
       patientCpf: formatCPF(cleanCpf),
+      patientAddress: patientAddress?.trim() || undefined,
+      patientAge: patientAge !== undefined && patientAge !== null && patientAge !== '' ? Number(patientAge) : undefined,
+      patientProblemType: patientProblemType?.trim() || undefined,
       startDate,
       endDate,
+      appointmentTime: appointmentTime || undefined,
+      destinationCity: destinationCity.trim(),
       tripType: tripType || 'ida_e_volta',
       vehicleId,
       returnVehicleId: finalReturnVehicleId !== vehicleId ? finalReturnVehicleId : undefined,
@@ -911,6 +943,7 @@ async function startServer() {
       createdByUserName: user.name,
       createdAt: new Date().toISOString(),
       companionName: companionName || undefined,
+      companion2Name: companion2Name || undefined,
       companionPhone1: companionPhone1 || undefined,
       companionPhone2: companionPhone2 || undefined,
       isBedridden: Boolean(isBedridden)
@@ -918,6 +951,55 @@ async function startServer() {
 
     DatabaseManager.saveSchedule(newSchedule);
     res.status(201).json(newSchedule);
+  });
+
+  // Permite que Administradores e Coordenadores ajustem apenas veículo/motorista
+  // quando houver imprevistos no dia da viagem, sem alterar os demais dados do agendamento.
+  app.patch('/api/schedules/:id/assignment', (req, res) => {
+    const user = getRequestUser(req);
+    if (!user || (user.profile !== 'Administrador' && user.profile !== 'Coordenador')) {
+      return res.status(403).json({ error: 'Apenas administradores e coordenadores podem alterar veículo e motorista.' });
+    }
+
+    const scheduleId = req.params.id;
+    const schedule = DatabaseManager.getSchedules().find(item => item.id === scheduleId);
+    if (!schedule) {
+      return res.status(404).json({ error: 'Agendamento não encontrado.' });
+    }
+    if (schedule.isDeletionPending) {
+      return res.status(400).json({ error: 'Não é possível alterar um agendamento com exclusão pendente.' });
+    }
+
+    const { vehicleId, driverId } = req.body;
+    if (!vehicleId) {
+      return res.status(400).json({ error: 'Selecione um veículo.' });
+    }
+    const vehicle = DatabaseManager.getVehicles().find(item => item.id === vehicleId);
+    if (!vehicle) {
+      return res.status(404).json({ error: 'Veículo não encontrado.' });
+    }
+    if (driverId && !DatabaseManager.getDrivers().some(item => item.id === driverId)) {
+      return res.status(404).json({ error: 'Motorista não encontrado.' });
+    }
+
+    const cityConflict = hasVehicleCityConflict(DatabaseManager.getSchedules(), [vehicleId, schedule.returnVehicleId || vehicleId], schedule.startDate, schedule.endDate, schedule.destinationCity || '', schedule.id);
+    if (cityConflict) {
+      return res.status(409).json({ error: `Este veículo já possui viagem para ${cityConflict.destinationCity} nesta data. Não é permitido misturar destinos.` });
+    }
+
+    const previousVehicleId = schedule.vehicleId;
+    const previousDriverId = schedule.driverId;
+    schedule.vehicleId = vehicleId;
+    schedule.driverId = driverId || undefined;
+    if (!schedule.returnVehicleId || schedule.returnVehicleId === previousVehicleId) {
+      schedule.returnVehicleId = vehicleId;
+    }
+    if (!schedule.returnDriverId || schedule.returnDriverId === previousDriverId) {
+      schedule.returnDriverId = driverId || undefined;
+    }
+
+    DatabaseManager.saveSchedule(schedule);
+    return res.json({ message: 'Veículo e motorista atualizados com sucesso.', schedule });
   });
 
   app.put('/api/schedules/:id', (req, res) => {
@@ -936,7 +1018,7 @@ async function startServer() {
       return res.status(403).json({ error: 'Permissão negada. Apenas quem criou este agendamento ou um Administrador pode alterá-lo.' });
     }
 
-    const { patientName, patientCpf, startDate, endDate, tripType, vehicleId, returnVehicleId, driverId, returnDriverId, hospitalId, requestType, recurrentTypeDetails, companionName, companionPhone1, companionPhone2, isBedridden, originHospitalId, vehicleUnavailable } = req.body;
+    const { patientName, patientCpf, patientAddress, patientAge, patientProblemType, startDate, endDate, appointmentTime, destinationCity, tripType, vehicleId, returnVehicleId, driverId, returnDriverId, hospitalId, requestType, recurrentTypeDetails, companionName, companion2Name, companionPhone1, companionPhone2, isBedridden, originHospitalId, vehicleUnavailable } = req.body;
     
     if (!patientName?.trim() || !startDate || !endDate || !vehicleId || !hospitalId || !requestType) {
       return res.status(400).json({ error: 'Preencha o nome do paciente, a data, o veículo e o hospital.' });
@@ -980,6 +1062,13 @@ async function startServer() {
     const returnVehicle = vehicles.find(v => v.id === finalReturnVehicleId);
     if (!returnVehicle) {
       return res.status(404).json({ error: 'Veículo de volta não cadastrado' });
+    }
+    if (!destinationCity?.trim()) {
+      return res.status(400).json({ error: 'Informe a cidade de destino da viagem.' });
+    }
+    const cityConflict = hasVehicleCityConflict(DatabaseManager.getSchedules(), [vehicleId, finalReturnVehicleId], startDate, endDate, destinationCity, schedId);
+    if (cityConflict) {
+      return res.status(409).json({ error: `Este veículo já possui viagem para ${cityConflict.destinationCity} nesta data. Não é permitido misturar destinos: escolha outro veículo ou agende para outro dia.` });
     }
 
     // Veículo que saiu em regulação não recebe novas alocações na data
@@ -1027,7 +1116,7 @@ async function startServer() {
     }
 
     // Calculate seats needed for this request (patient + companion if present)
-    const seatsNeeded = (companionName && companionName.trim().length > 0) ? 2 : 1;
+    const seatsNeeded = 1 + (companionName?.trim() ? 1 : 0) + (companion2Name?.trim() ? 1 : 0);
 
     // Check outbound vehicle occupancy, exclude this scheduling
     const outboundOccupancy = getOccupancyOnDates(vehicleId, startDate, endDate, schedId);
@@ -1063,8 +1152,13 @@ async function startServer() {
     // Update fields
     existingSched.patientName = patientName.trim();
     existingSched.patientCpf = formatCPF(cleanCpf);
+    existingSched.patientAddress = patientAddress?.trim() || undefined;
+    existingSched.patientAge = patientAge !== undefined && patientAge !== null && patientAge !== '' ? Number(patientAge) : undefined;
+    existingSched.patientProblemType = patientProblemType?.trim() || undefined;
     existingSched.startDate = startDate;
     existingSched.endDate = endDate;
+    existingSched.appointmentTime = appointmentTime || undefined;
+    existingSched.destinationCity = destinationCity.trim();
     existingSched.tripType = tripType || 'ida_e_volta';
     existingSched.vehicleId = vehicleId;
     existingSched.returnVehicleId = finalReturnVehicleId !== vehicleId ? finalReturnVehicleId : undefined;
@@ -1077,6 +1171,7 @@ async function startServer() {
     existingSched.requestType = requestType as RequestMedicalType;
     existingSched.recurrentTypeDetails = requestType === 'Procedimento especializado recorrente' ? recurrentTypeDetails : undefined;
     existingSched.companionName = companionName || undefined;
+    existingSched.companion2Name = companion2Name || undefined;
     existingSched.companionPhone1 = companionPhone1 || undefined;
     existingSched.companionPhone2 = companionPhone2 || undefined;
     existingSched.isBedridden = Boolean(isBedridden);
@@ -1568,6 +1663,111 @@ async function startServer() {
 
     DatabaseManager.saveSchedule(sched);
     res.json({ message: 'Confirmação do agendamento registrada com sucesso.', schedule: sched });
+  });
+
+  // Tutorial library: metadata in PostgreSQL/local DB and videos in MinIO bucket "tutoriais".
+  app.get('/api/tutorials', (req, res) => {
+    const user = getRequestUser(req);
+    if (!user) return res.status(401).json({ error: 'Não autorizado' });
+    res.json(DatabaseManager.getTutorials().map(({ id, title, fileName, contentType, createdAt, updatedAt }) => ({ id, title, fileName, contentType, createdAt, updatedAt })));
+  });
+
+  app.post('/api/tutorials', async (req, res) => {
+    const user = getRequestUser(req);
+    if (!user || user.profile !== 'Administrador') return res.status(403).json({ error: 'Apenas administradores podem adicionar tutoriais.' });
+    try {
+      const title = String(req.body?.title || '').trim();
+      const fileName = String(req.body?.fileName || 'video.mp4').trim();
+      const contentType = String(req.body?.contentType || 'video/mp4').trim();
+      const dataUrl = String(req.body?.fileData || '');
+      const match = dataUrl.match(/^data:([^;,]+);base64,([A-Za-z0-9+/=]+)$/);
+      if (!title || !match) return res.status(400).json({ error: 'Informe o título e selecione um vídeo válido.' });
+      if (!match[1].startsWith('video/') && match[1] !== 'application/octet-stream') return res.status(400).json({ error: 'O arquivo precisa ser um vídeo.' });
+      const buffer = Buffer.from(match[2], 'base64');
+      if (!buffer.length || buffer.length > 180 * 1024 * 1024) return res.status(400).json({ error: 'O vídeo deve ter até 180 MB.' });
+      const safeExt = (fileName.match(/\.[a-zA-Z0-9]{1,8}$/)?.[0] || '.mp4').toLowerCase();
+      const id = randomUUID();
+      const objectKey = `${id}${safeExt}`;
+      await DatabaseManager.uploadTutorialVideo(objectKey, buffer, match[1] || contentType);
+      const now = new Date().toISOString();
+      const tutorial: Tutorial = { id, title, objectKey, contentType: match[1] || contentType, fileName, createdAt: now, updatedAt: now };
+      DatabaseManager.saveTutorials([...DatabaseManager.getTutorials(), tutorial]);
+      res.status(201).json({ message: 'Tutorial adicionado com sucesso.', tutorial: { id, title, fileName, contentType: tutorial.contentType, createdAt: now, updatedAt: now } });
+    } catch (error: any) {
+      console.error('Falha ao adicionar tutorial:', error);
+      res.status(500).json({ error: error.message || 'Não foi possível enviar o vídeo ao MinIO.' });
+    }
+  });
+
+  app.put('/api/tutorials/:id', async (req, res) => {
+    const user = getRequestUser(req);
+    if (!user || user.profile !== 'Administrador') return res.status(403).json({ error: 'Apenas administradores podem editar tutoriais.' });
+    const tutorials = DatabaseManager.getTutorials();
+    const existing = tutorials.find(item => item.id === req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Tutorial não encontrado.' });
+    try {
+      const title = req.body?.title !== undefined ? String(req.body.title).trim() : existing.title;
+      if (!title) return res.status(400).json({ error: 'O título do tutorial é obrigatório.' });
+      let updated: Tutorial = { ...existing, title, updatedAt: new Date().toISOString() };
+      const dataUrl = String(req.body?.fileData || '');
+      if (dataUrl) {
+        const match = dataUrl.match(/^data:([^;,]+);base64,([A-Za-z0-9+/=]+)$/);
+        if (!match || (!match[1].startsWith('video/') && match[1] !== 'application/octet-stream')) return res.status(400).json({ error: 'Selecione um vídeo válido.' });
+        const buffer = Buffer.from(match[2], 'base64');
+        if (!buffer.length || buffer.length > 180 * 1024 * 1024) return res.status(400).json({ error: 'O vídeo deve ter até 180 MB.' });
+        const fileName = String(req.body?.fileName || existing.fileName).trim();
+        const safeExt = (fileName.match(/\.[a-zA-Z0-9]{1,8}$/)?.[0] || '.mp4').toLowerCase();
+        const objectKey = `${randomUUID()}${safeExt}`;
+        await DatabaseManager.uploadTutorialVideo(objectKey, buffer, match[1]);
+        updated = { ...updated, objectKey, contentType: match[1], fileName };
+      }
+      DatabaseManager.saveTutorials(tutorials.map(item => item.id === existing.id ? updated : item));
+      if (updated.objectKey !== existing.objectKey) {
+        try { await DatabaseManager.deleteTutorialVideo(existing.objectKey); }
+        catch (cleanupError) { console.error('Não foi possível remover o vídeo anterior:', cleanupError); }
+      }
+      res.json({ message: 'Tutorial atualizado com sucesso.', tutorial: { id: updated.id, title: updated.title, fileName: updated.fileName, contentType: updated.contentType, createdAt: updated.createdAt, updatedAt: updated.updatedAt } });
+    } catch (error: any) {
+      console.error('Falha ao atualizar tutorial:', error);
+      res.status(500).json({ error: error.message || 'Não foi possível atualizar o tutorial.' });
+    }
+  });
+
+  app.delete('/api/tutorials/:id', async (req, res) => {
+    const user = getRequestUser(req);
+    if (!user || user.profile !== 'Administrador') return res.status(403).json({ error: 'Apenas administradores podem apagar tutoriais.' });
+    const tutorials = DatabaseManager.getTutorials();
+    const existing = tutorials.find(item => item.id === req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Tutorial não encontrado.' });
+    try {
+      await DatabaseManager.deleteTutorialVideo(existing.objectKey);
+      DatabaseManager.saveTutorials(tutorials.filter(item => item.id !== existing.id));
+      res.json({ message: 'Tutorial removido com sucesso.' });
+    } catch (error: any) {
+      console.error('Falha ao apagar tutorial:', error);
+      res.status(500).json({ error: error.message || 'Não foi possível apagar o vídeo do MinIO.' });
+    }
+  });
+
+  app.get('/api/tutorials/:id/video', async (req, res) => {
+    const user = getRequestUser(req);
+    if (!user) return res.status(401).json({ error: 'Não autorizado' });
+    const tutorial = DatabaseManager.getTutorials().find(item => item.id === req.params.id);
+    if (!tutorial) return res.status(404).json({ error: 'Tutorial não encontrado.' });
+    try {
+      const object = await DatabaseManager.getTutorialVideo(tutorial.objectKey);
+      res.setHeader('Content-Type', tutorial.contentType || 'video/mp4');
+      res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(tutorial.fileName)}`);
+      res.setHeader('Accept-Ranges', 'bytes');
+      if (object.ContentLength !== undefined) res.setHeader('Content-Length', object.ContentLength);
+      const body = object.Body as any;
+      if (!body || typeof body.pipe !== 'function') return res.status(502).json({ error: 'O MinIO não retornou o arquivo de vídeo.' });
+      body.on('error', (error: any) => { console.error('Erro transmitindo tutorial:', error); if (!res.headersSent) res.status(500); else res.destroy(error); });
+      body.pipe(res);
+    } catch (error: any) {
+      console.error('Falha ao carregar vídeo do tutorial:', error);
+      res.status(500).json({ error: 'Não foi possível carregar o vídeo do MinIO. Confira o bucket tutoriais.' });
+    }
   });
 
   // System Backup Configuration

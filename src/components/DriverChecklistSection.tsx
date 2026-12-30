@@ -150,7 +150,11 @@ export default function DriverChecklistSection({ currentUser, onLogout }: Driver
   const day = String(today.getDate()).padStart(2, '0');
   const todayStr = `${year}-${month}-${day}`;
 
-  const todaySchedules = mySchedules.filter(s => s.startDate <= todayStr && s.endDate >= todayStr);
+  const todaySchedulesForSelectedVehicle = schedules.filter(s =>
+    !s.isDeletionPending &&
+    s.startDate <= todayStr && s.endDate >= todayStr &&
+    selectedVehicleId && (s.vehicleId === selectedVehicleId || s.returnVehicleId === selectedVehicleId)
+  );
 
   const loadData = async () => {
     try {
@@ -828,30 +832,6 @@ export default function DriverChecklistSection({ currentUser, onLogout }: Driver
         {activeTab === 'saida' && (
           <div className="space-y-4">
             
-            {/* Quick Trip Reference if available */}
-            {todaySchedules.length > 0 && (
-              <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-3.5">
-                <div className="flex items-center space-x-2 text-emerald-900 mb-2">
-                  <Calendar className="h-4 w-4 text-emerald-700" />
-                  <span className="text-xs font-bold uppercase tracking-wider">Suas Viagens Agendadas para Hoje</span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {todaySchedules.map(s => (
-                    <div key={s.id} className="bg-white p-2.5 rounded-xl border border-emerald-100 text-xs shadow-2xs">
-                      <div className="font-extrabold text-slate-900">{s.patientName}</div>
-                      <div className="text-slate-500 flex items-center gap-1 mt-0.5">
-                        <Landmark className="h-3 w-3 text-slate-400" />
-                        <span>{getHospitalName(s.hospitalId)}</span>
-                      </div>
-                      <div className="text-[11px] font-semibold text-emerald-700 mt-1">
-                        Veículo: {getVehicleName(s.vehicleId)}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
             <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-sm">
               <div className="flex items-center space-x-3 mb-4 pb-3 border-b border-slate-100">
                 <div className="bg-emerald-100 text-emerald-700 p-2.5 rounded-xl">
@@ -882,6 +862,37 @@ export default function DriverChecklistSection({ currentUser, onLogout }: Driver
                       </option>
                     ))}
                   </select>
+
+                  {/* Viagens do dia vinculadas ao veículo selecionado */}
+                  {selectedVehicleId && (
+                    <div className="mt-3 bg-emerald-50/70 border border-emerald-200 rounded-2xl p-3.5">
+                      <div className="flex items-center space-x-2 text-emerald-900 mb-2">
+                        <Calendar className="h-4 w-4 text-emerald-700" />
+                        <span className="text-xs font-bold uppercase tracking-wider">Viagens de hoje para este veículo</span>
+                      </div>
+                      {todaySchedulesForSelectedVehicle.length > 0 ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {todaySchedulesForSelectedVehicle.map(s => (
+                            <div key={s.id} className="bg-white p-2.5 rounded-xl border border-emerald-100 text-xs shadow-2xs">
+                              <div className="font-extrabold text-slate-900">{s.patientName}</div>
+                              <div className="text-slate-500 flex items-center gap-1 mt-0.5">
+                                <Landmark className="h-3 w-3 text-slate-400" />
+                                <span>{getHospitalName(s.hospitalId)}</span>
+                              </div>
+                              <div className="text-[11px] font-semibold text-emerald-700 mt-1">
+                                Período: {s.startDate.split('-').reverse().join('/')} a {s.endDate.split('-').reverse().join('/')}
+                              </div>
+                              {s.returnVehicleId && s.returnVehicleId !== s.vehicleId && (
+                                <div className="text-[11px] text-slate-500 mt-0.5">Veículo de retorno: {getVehicleName(s.returnVehicleId)}</div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-slate-600">Nenhuma viagem agendada para hoje neste veículo.</p>
+                      )}
+                    </div>
+                  )}
 
                   {/* Oil maintenance status badge */}
                   {oilStatus && (

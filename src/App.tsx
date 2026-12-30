@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { Truck, ClipboardList, Database, Users, ShieldAlert, Sparkles, LogOut, CheckCircle2 } from 'lucide-react';
+import { Truck, ClipboardList, Database, Users, ShieldAlert, Sparkles, LogOut, CheckCircle2, BookOpen } from 'lucide-react';
 import Navbar from './components/Navbar.js';
 import LoginRegister from './components/LoginRegister.js';
 import AdminUsers from './components/AdminUsers.js';
@@ -12,11 +12,12 @@ import VehiclesSection from './components/VehiclesSection.js';
 import DriversSection from './components/DriversSection.js';
 import SchedulesSection from './components/SchedulesSection.js';
 import BackupSection from './components/BackupSection.js';
+import TutorialsSection from './components/TutorialsSection.js';
 import DriverChecklistSection from './components/DriverChecklistSection.js';
 import ChecklistsSection from './components/ChecklistsSection.js';
 import { User as UserType } from './types.js';
 
-type TabType = 'schedules' | 'vehicles' | 'drivers' | 'users' | 'checklists' | 'backups';
+type TabType = 'schedules' | 'vehicles' | 'drivers' | 'users' | 'checklists' | 'backups' | 'tutorials';
 
 export default function App() {
   const [currentUser, setCurrentUser] = useState<UserType | null>(null);
@@ -204,6 +205,19 @@ export default function App() {
               <span>Banco & Backup</span>
             </button>
 
+            <button
+              id="nav-to-tutorials"
+              onClick={() => setActiveTab('tutorials')}
+              className={`flex items-center space-x-1.5 px-4 py-2 text-xs font-semibold rounded-lg transition-all focus:outline-none shrink-0 ${
+                activeTab === 'tutorials'
+                  ? 'bg-blue-600 text-white shadow-md shadow-blue-100'
+                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+              }`}
+            >
+              <BookOpen className="h-4 w-4" />
+              <span>Tutoriais</span>
+            </button>
+
           </nav>
         </div>
       </div>
@@ -266,6 +280,10 @@ export default function App() {
               backupDoneToday={backupDoneToday} 
               onBackupExecuted={() => setBackupDoneToday(true)} 
             />
+          )}
+
+          {activeTab === 'tutorials' && (
+            <TutorialsSection currentUser={currentUser} />
           )}
         </div>
       </main>

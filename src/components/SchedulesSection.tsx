@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { Calendar, User, Truck, Landmark, ClipboardList, ShieldAlert, BadgeInfo, CheckCircle, FileText, AlertTriangle, Plus, Edit, CornerDownLeft, Eye, ShieldCheck, Clock, AlertCircle, Printer, X, ExternalLink, Trash2 } from 'lucide-react';
+import { Calendar, User, Truck, Landmark, ClipboardList, ShieldAlert, BadgeInfo, CheckCircle, FileText, AlertTriangle, Plus, Edit, CornerDownLeft, Eye, ShieldCheck, Clock, AlertCircle, Printer, X, ExternalLink, Trash2, MapPin } from 'lucide-react';
 import { Schedule, Vehicle, Hospital, RequestMedicalType, User as UserType, HistoryLog, Driver } from '../types.js';
 import { isAmbulance } from '../utils/vehicle.js';
 import { normalizeText } from '../lib/normalize.js';
@@ -30,7 +30,13 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
   // Form State
   const [patientName, setPatientName] = useState('');
   const [patientCpf, setPatientCpf] = useState('');
+  const [patientAddress, setPatientAddress] = useState('');
+  const [patientAge, setPatientAge] = useState('');
+  const [patientProblemType, setPatientProblemType] = useState('');
   const [startDate, setStartDate] = useState('');
+  const [appointmentTime, setAppointmentTime] = useState('');
+  const [destinationCity, setDestinationCity] = useState('Salvador');
+  const [customDestinationCity, setCustomDestinationCity] = useState('');
   const [endDate, setEndDate] = useState('');
   const [tripType, setTripType] = useState<'ida_e_volta' | 'apenas_ida' | 'apenas_retorno' | 'regulacao'>('ida_e_volta');
   const [originHospitalId, setOriginHospitalId] = useState('');
@@ -45,12 +51,18 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
   const [requestType, setRequestType] = useState<RequestMedicalType>('Consulta/Exame');
   const [recurrentTypeDetails, setRecurrentTypeDetails] = useState('Quimioterapia');
   const [companionName, setCompanionName] = useState('');
+  const [companion2Name, setCompanion2Name] = useState('');
+  const [showSecondCompanion, setShowSecondCompanion] = useState(false);
   const [companionPhone1, setCompanionPhone1] = useState('');
   const [companionPhone2, setCompanionPhone2] = useState('');
   const [isBedridden, setIsBedridden] = useState(false);
 
   // Edit State
   const [editingScheduleId, setEditingScheduleId] = useState<string | null>(null);
+  const [assignmentSchedule, setAssignmentSchedule] = useState<Schedule | null>(null);
+  const [assignmentVehicleId, setAssignmentVehicleId] = useState('');
+  const [assignmentDriverId, setAssignmentDriverId] = useState('');
+  const [savingAssignment, setSavingAssignment] = useState(false);
 
   // Conclude State
   const [concludingScheduleId, setConcludingScheduleId] = useState<string | null>(null);
@@ -153,7 +165,13 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
   const handleFormReset = () => {
     setPatientName('');
     setPatientCpf('');
+    setPatientAddress('');
+    setPatientAge('');
+    setPatientProblemType('');
     setStartDate('');
+    setAppointmentTime('');
+    setDestinationCity('Salvador');
+    setCustomDestinationCity('');
     setEndDate('');
     setTripType('ida_e_volta');
     setOriginHospitalId('');
@@ -167,6 +185,8 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
     setRequestType('Consulta/Exame');
     setRecurrentTypeDetails('Quimioterapia');
     setCompanionName('');
+    setCompanion2Name('');
+    setShowSecondCompanion(false);
     setCompanionPhone1('');
     setCompanionPhone2('');
     setIsBedridden(false);
@@ -180,7 +200,8 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
     setError(null);
     setSuccess(null);
 
-    if (!patientName.trim() || !startDate || !vehicleId || !hospitalSearch.trim() || !requestType) {
+    const finalDestinationCity = destinationCity === '__outra__' ? customDestinationCity.trim() : destinationCity;
+    if (!patientName.trim() || !startDate || !vehicleId || !hospitalSearch.trim() || !requestType || !finalDestinationCity) {
       setError('Por favor, preencha o nome do paciente, a data, o veículo e o hospital.');
       return;
     }
@@ -200,7 +221,12 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
       const payload = {
         patientName: patientName.trim(),
         patientCpf: formatCPF(cleanCpf),
+        patientAddress: patientAddress.trim() || undefined,
+        patientAge: patientAge.trim() ? Number(patientAge) : undefined,
+        patientProblemType: patientProblemType.trim() || undefined,
         startDate,
+        appointmentTime: appointmentTime || undefined,
+        destinationCity: finalDestinationCity,
         endDate: startDate,
         tripType,
         originHospitalId: tripType === 'regulacao' ? originHospitalId.trim() : undefined,
@@ -213,6 +239,7 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
         requestType,
         recurrentTypeDetails: requestType === 'Procedimento especializado recorrente' ? recurrentTypeDetails : undefined,
         companionName: companionName.trim() || undefined,
+        companion2Name: companion2Name.trim() || undefined,
         companionPhone1: companionPhone1.trim() || undefined,
         companionPhone2: companionPhone2.trim() || undefined,
         isBedridden
@@ -249,7 +276,14 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
     setEditingScheduleId(s.id);
     setPatientName(s.patientName);
     setPatientCpf(s.patientCpf || '');
+    setPatientAddress(s.patientAddress || '');
+    setPatientAge(s.patientAge != null ? String(s.patientAge) : '');
+    setPatientProblemType(s.patientProblemType || '');
     setStartDate(s.startDate);
+    setAppointmentTime(s.appointmentTime || '');
+    const savedCity = s.destinationCity || 'Salvador';
+    setDestinationCity(['Salvador', 'Feira de Santana'].includes(savedCity) ? savedCity : '__outra__');
+    setCustomDestinationCity(['Salvador', 'Feira de Santana'].includes(savedCity) ? '' : savedCity);
     setEndDate(s.endDate);
     setTripType(s.tripType || (s.startDate === s.endDate ? 'ida_e_volta' : 'ida_e_volta'));
     setVehicleId(s.vehicleId);
@@ -270,10 +304,14 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
       setRecurrentTypeDetails(s.recurrentTypeDetails);
     }
     setCompanionName(s.companionName || '');
+    setCompanion2Name(s.companion2Name || '');
+    setShowSecondCompanion(Boolean(s.companion2Name));
     setCompanionPhone1(s.companionPhone1 || '');
     setCompanionPhone2(s.companionPhone2 || '');
     setIsBedridden(Boolean(s.isBedridden));
     setCompanionName(s.companionName || '');
+    setCompanion2Name(s.companion2Name || '');
+    setShowSecondCompanion(Boolean(s.companion2Name));
     setCompanionPhone1(s.companionPhone1 || '');
     setCompanionPhone2(s.companionPhone2 || '');
 
@@ -317,6 +355,42 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
         }
       }
     });
+  };
+
+  const openAssignmentEditor = (schedule: Schedule) => {
+    setAssignmentSchedule(schedule);
+    setAssignmentVehicleId(schedule.vehicleId || '');
+    setAssignmentDriverId(schedule.driverId || '');
+  };
+
+  const saveAssignment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!assignmentSchedule || !assignmentVehicleId) return;
+    setSavingAssignment(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const response = await fetch(`/api/schedules/${assignmentSchedule.id}/assignment`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-user-id': currentUser.token || currentUser.id
+        },
+        body: JSON.stringify({
+          vehicleId: assignmentVehicleId,
+          driverId: assignmentDriverId || undefined
+        })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Falha ao atualizar veículo e motorista.');
+      setSuccess('Veículo e motorista do agendamento atualizados com sucesso.');
+      setAssignmentSchedule(null);
+      await fetchData();
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setSavingAssignment(false);
+    }
   };
 
   const handleDeleteSchedule = async (id: string) => {
@@ -439,7 +513,7 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
         const assignedVehicleId = isReturnDate ? (s.returnVehicleId || s.vehicleId) : s.vehicleId;
         
         if (assignedVehicleId === vId) {
-          const seats = (s.companionName && s.companionName.trim().length > 0) ? 2 : 1;
+          const seats = 1 + (s.companionName?.trim() ? 1 : 0) + (s.companion2Name?.trim() ? 1 : 0);
           count += seats;
         }
       }
@@ -667,6 +741,51 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
                       />
                     </div>
                   </div>
+                  <div>
+                    <label htmlFor="sched-patient-address" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                      Endereço do Paciente
+                    </label>
+                    <div className="relative rounded-md shadow-sm">
+                      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                        <MapPin className="h-4 w-4 text-slate-400" />
+                      </div>
+                      <input
+                        id="sched-patient-address"
+                        type="text"
+                        placeholder="Rua, número, bairro e ponto de referência"
+                        value={patientAddress}
+                        onChange={(e) => setPatientAddress(e.target.value)}
+                        className="block w-full pl-10 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-950 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm font-medium"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+                    <div>
+                      <label htmlFor="sched-patient-age" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Idade do Paciente</label>
+                      <input
+                        id="sched-patient-age"
+                        type="number"
+                        min="0"
+                        max="120"
+                        step="1"
+                        placeholder="Idade em anos"
+                        value={patientAge}
+                        onChange={(e) => setPatientAge(e.target.value)}
+                        className="block w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-950 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm font-medium"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="sched-patient-problem" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Tipo do Problema do Paciente</label>
+                      <textarea
+                        id="sched-patient-problem"
+                        rows={2}
+                        placeholder="Descreva o problema ou a necessidade de atendimento"
+                        value={patientProblemType}
+                        onChange={(e) => setPatientProblemType(e.target.value)}
+                        className="block w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-950 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm font-medium resize-y"
+                      />
+                    </div>
+                  </div>
                 </div>
 
                 {/* Condição do Paciente: Acamado ou Não Acamado */}
@@ -735,7 +854,7 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
                       Acompanhante & Contatos (Opcional)
                     </span>
                     <span className="text-[10px] text-blue-700 font-semibold bg-blue-50 px-2 py-0.5 rounded-md border border-blue-150">
-                      ℹ️ O acompanhante ocupa +1 vaga no veículo
+                      ℹ️ Cada acompanhante ocupa +1 vaga no veículo
                     </span>
                   </div>
                   
@@ -752,6 +871,24 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
                       className="block w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-slate-950 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
                     />
                   </div>
+
+                  {showSecondCompanion ? (
+                    <div>
+                      <label htmlFor="sched-companion-2-name" className="block text-xs font-semibold text-slate-700 mb-1">Nome do 2º Acompanhante</label>
+                      <input
+                        id="sched-companion-2-name"
+                        type="text"
+                        placeholder="Nome do segundo acompanhante"
+                        value={companion2Name}
+                        onChange={(e) => setCompanion2Name(e.target.value)}
+                        className="block w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-slate-950 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                      />
+                    </div>
+                  ) : (
+                    <button type="button" onClick={() => setShowSecondCompanion(true)} className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-blue-200 bg-white text-blue-700 text-xs font-bold hover:bg-blue-50">
+                      + Adicionar +1 acompanhante
+                    </button>
+                  )}
 
                   <div className="grid grid-cols-2 gap-2">
                     <div>
@@ -899,6 +1036,19 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
                           </span>
                         </p>
                       )}
+                    </div>
+                    <div>
+                      <label htmlFor="sched-appointment-time" className="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                        Horário do Atendimento do Paciente
+                      </label>
+                      <input
+                        id="sched-appointment-time"
+                        type="time"
+                        value={appointmentTime}
+                        onChange={(e) => setAppointmentTime(e.target.value)}
+                        className="block w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-slate-950 focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs font-semibold"
+                      />
+                      <p className="text-[10px] text-slate-500 mt-1">Informe o horário marcado para a consulta ou procedimento.</p>
                     </div>
                   </div>
                   
@@ -1189,6 +1339,35 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
                   </div>
                 </div>
 
+                {/* Destination city */}
+                <div>
+                  <label htmlFor="sched-destination-city" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                    Cidade de Destino
+                  </label>
+                  <select
+                    id="sched-destination-city"
+                    required
+                    value={destinationCity}
+                    onChange={(e) => setDestinationCity(e.target.value)}
+                    className="block w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-950 focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs"
+                  >
+                    <option value="Salvador">Salvador</option>
+                    <option value="Feira de Santana">Feira de Santana</option>
+                    <option value="__outra__">Outra cidade (informar)</option>
+                  </select>
+                  {destinationCity === '__outra__' && (
+                    <input
+                      type="text"
+                      required
+                      value={customDestinationCity}
+                      onChange={(e) => setCustomDestinationCity(e.target.value)}
+                      placeholder="Digite o nome da cidade"
+                      className="mt-2 block w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-slate-950 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  )}
+                  <p className="text-[10px] text-slate-500 mt-1">Cada veículo poderá atender apenas uma cidade por dia. A viagem será direta até o destino.</p>
+                </div>
+
                 {/* Request Medical Type */}
                 <div>
                   <label htmlFor="sched-request-type" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
@@ -1421,7 +1600,9 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
                 {filteredSchedules.map((s) => {
                   const isCreator = s.createdByUserId === currentUser.id;
                   const isAdmin = currentUser.profile === 'Administrador';
+                  const isCoordinator = currentUser.profile === 'Coordenador';
                   const canEdit = (isCreator || isAdmin) && !s.isDeletionPending;
+                  const canChangeAssignment = (isCoordinator || isAdmin) && !s.isDeletionPending;
                   const isPastReturn = s.endDate <= todayStr;
 
                   return (
@@ -1497,6 +1678,19 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
                                 <span>De: <strong>{s.startDate.split('-').reverse().join('/')}</strong> Até: <strong>{s.endDate.split('-').reverse().join('/')}</strong></span>
                               )}
                               
+                              {s.destinationCity && (
+                                <span className="inline-flex items-center gap-1 bg-indigo-50 text-indigo-700 text-[10px] font-bold px-2 py-0.5 rounded-full border border-indigo-100">
+                                  Destino: {s.destinationCity}
+                                </span>
+                              )}
+                              {s.appointmentTime && (
+                                <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded-full border border-amber-100">
+                                  <Clock className="h-3 w-3" /> Atendimento: {s.appointmentTime}
+                                </span>
+                              )}
+                              {s.patientAge != null && (
+                                <span className="inline-flex items-center gap-1 bg-slate-100 text-slate-700 text-[10px] font-bold px-2 py-0.5 rounded-full border border-slate-200">Idade: {s.patientAge} anos</span>
+                              )}
                               {(() => {
                                 const type = s.tripType || (s.startDate === s.endDate ? 'ida_e_volta' : 'legacy');
                                 if (type === 'ida_e_volta') return (
@@ -1551,7 +1745,13 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
                             </div>
                           </div>
 
-                          {(s.companionName || s.companionPhone1 || s.companionPhone2) && (
+                          {(s.patientProblemType || s.patientAddress) && (
+                            <div className="p-3 bg-slate-50 border border-slate-150 rounded-xl space-y-1 text-xs mt-1">
+                              {s.patientProblemType && <p className="text-slate-800 font-semibold">Tipo do problema: <span className="font-normal text-slate-600">{s.patientProblemType}</span></p>}
+                              {s.patientAddress && <p className="text-slate-800 font-semibold">Endereço do paciente: <span className="font-normal text-slate-600">{s.patientAddress}</span></p>}
+                            </div>
+                          )}
+                          {(s.companionName || s.companion2Name || s.companionPhone1 || s.companionPhone2) && (
                             <div className="p-3 bg-slate-50 border border-slate-150 rounded-xl space-y-1 text-xs mt-1">
                               <span className="block text-[9px] font-bold text-slate-500 uppercase tracking-widest">
                                 Acompanhante / Contatos
@@ -1560,6 +1760,9 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
                                 <p className="text-slate-800 font-semibold">
                                   Nome: <span className="font-normal text-slate-600">{s.companionName}</span>
                                 </p>
+                              )}
+                              {s.companion2Name && (
+                                <p className="text-slate-800 font-semibold">2º Acompanhante: <span className="font-normal text-slate-600">{s.companion2Name}</span></p>
                               )}
                               {(s.companionPhone1 || s.companionPhone2) && (
                                 <p className="text-slate-800 font-semibold">
@@ -1660,6 +1863,17 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
 
                         {/* Actions options */}
                         <div className="flex items-center space-x-2 shrink-0 self-end md:self-start no-print">
+                          {canChangeAssignment && !isCreator && !isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => openAssignmentEditor(s)}
+                              className="p-2 text-indigo-600 bg-indigo-50 border border-indigo-100 hover:bg-indigo-100 rounded-xl transition-all"
+                              title="Alterar veículo e motorista"
+                              aria-label="Alterar veículo e motorista deste agendamento"
+                            >
+                              <Truck className="h-4 w-4" />
+                            </button>
+                          )}
                           {canEdit ? (
                             <>
                               <button
@@ -1912,6 +2126,46 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
         </div>
       )}
 
+
+      {assignmentSchedule && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-extrabold text-slate-900">Alterar veículo e motorista</h3>
+                <p className="text-xs text-slate-500 mt-1">
+                  Agendamento de {assignmentSchedule.patientName} — {assignmentSchedule.startDate.split('-').reverse().join('/')}
+                </p>
+              </div>
+              <button type="button" onClick={() => setAssignmentSchedule(null)} className="p-1.5 text-slate-400 hover:bg-slate-100 rounded-lg" aria-label="Fechar">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form onSubmit={saveAssignment} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Veículo</label>
+                <select required value={assignmentVehicleId} onChange={e => setAssignmentVehicleId(e.target.value)} className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
+                  <option value="">Selecione o veículo...</option>
+                  {vehicles.map(v => <option key={v.id} value={v.id}>{v.brand} {v.model} ({v.plate})</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Motorista</label>
+                <select value={assignmentDriverId} onChange={e => setAssignmentDriverId(e.target.value)} className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
+                  <option value="">Sem motorista definido</option>
+                  {drivers.map(d => <option key={d.id} value={d.id}>{d.fullName}</option>)}
+                </select>
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" onClick={() => setAssignmentSchedule(null)} className="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-lg">Cancelar</button>
+                <button type="submit" disabled={savingAssignment || !assignmentVehicleId} className="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg disabled:opacity-50">
+                  {savingAssignment ? 'Salvando...' : 'Salvar alteração'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       <ConfirmDialog
         isOpen={confirmConfig.isOpen}
