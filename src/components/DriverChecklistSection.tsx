@@ -857,8 +857,8 @@ export default function DriverChecklistSection({ currentUser, onLogout }: Driver
                     required
                   >
                     {vehicles.map(v => (
-                      <option key={v.id} value={v.id}>
-                        {v.brand} {v.model} - Placa: {v.plate} ({v.type || 'Veículo'})
+                      <option key={v.id} value={v.id} disabled={Boolean(v.inRepair)}>
+                        {v.inRepair ? '🔧 EM CONSERTO — ' : ''}{v.brand} {v.model} - Placa: {v.plate} ({v.type || 'Veículo'})
                       </option>
                     ))}
                   </select>

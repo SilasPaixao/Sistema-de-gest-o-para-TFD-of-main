@@ -349,7 +349,7 @@ async function startServer() {
       return res.status(404).json({ error: 'Veículo não encontrado' });
     }
 
-    const { type, plate, model, brand, maxPassengers, vagasAcamados, limiteKmTrocaOleo, ultimoKmTrocaOleo } = req.body;
+    const { type, plate, model, brand, maxPassengers, vagasAcamados, limiteKmTrocaOleo, ultimoKmTrocaOleo, inRepair } = req.body;
 
     const parsedUltimoKm = ultimoKmTrocaOleo !== undefined && ultimoKmTrocaOleo !== '' ? Number(ultimoKmTrocaOleo) : existing.ultimoKmTrocaOleo;
     const kmChanged = parsedUltimoKm !== existing.ultimoKmTrocaOleo;
@@ -365,7 +365,8 @@ async function startServer() {
       limiteKmTrocaOleo: limiteKmTrocaOleo !== undefined && limiteKmTrocaOleo !== '' ? Number(limiteKmTrocaOleo) : existing.limiteKmTrocaOleo,
       ultimoKmTrocaOleo: parsedUltimoKm,
       dataUltimaTrocaOleo: kmChanged ? new Date().toISOString() : (existing.dataUltimaTrocaOleo || new Date().toISOString()),
-      registradoPorTrocaOleo: kmChanged ? (user?.fullName || existing.registradoPorTrocaOleo) : existing.registradoPorTrocaOleo
+      registradoPorTrocaOleo: kmChanged ? (user?.fullName || existing.registradoPorTrocaOleo) : existing.registradoPorTrocaOleo,
+      inRepair: typeof inRepair === 'boolean' ? inRepair : existing.inRepair
     };
 
     DatabaseManager.saveVehicle(updatedVehicle);
@@ -721,6 +722,9 @@ async function startServer() {
           patientName: sched.patientName,
           patientCpf: sched.patientCpf,
           patientContact: sched.patientContact,
+          patientAddress: sched.patientAddress,
+          appointmentTime: sched.appointmentTime,
+          pickupLocation: sched.pickupLocation,
           companionName: sched.companionName,
           companion2Name: sched.companion2Name,
           companionPhone1: sched.companionPhone1,
@@ -769,6 +773,9 @@ async function startServer() {
             patientName: sched.patientName,
             patientCpf: sched.patientCpf,
             patientContact: sched.patientContact,
+          patientAddress: sched.patientAddress,
+          appointmentTime: sched.appointmentTime,
+          pickupLocation: sched.pickupLocation,
             companionName: sched.companionName,
             companion2Name: sched.companion2Name,
             companionPhone1: sched.companionPhone1,
@@ -820,10 +827,13 @@ async function startServer() {
     const user = getRequestUser(req);
     if (!user) return res.status(401).json({ error: 'Não autorizado' });
 
-    const { patientName, patientCpf, patientAddress, patientContact, patientAge, patientProblemType, startDate, endDate, appointmentTime, destinationCity, tripType, vehicleId, returnVehicleId, driverId, returnDriverId, hospitalId, requestType, recurrentTypeDetails, companionName, companion2Name, companionPhone1, companionPhone2, isBedridden, originHospitalId, vehicleUnavailable } = req.body;
+    const { patientName, patientCpf, patientAddress, patientContact, pickupLocation, patientAge, patientProblemType, startDate, endDate, appointmentTime, destinationCity, tripType, vehicleId, returnVehicleId, driverId, returnDriverId, hospitalId, requestType, recurrentTypeDetails, companionName, companion2Name, companionPhone1, companionPhone2, isBedridden, originHospitalId, vehicleUnavailable } = req.body;
     
     if (!patientName?.trim() || !startDate || !endDate || !vehicleId || !hospitalId || !requestType) {
       return res.status(400).json({ error: 'Preencha o nome do paciente, a data, o veículo e o hospital.' });
+    }
+    if (pickupLocation !== 'casa' && pickupLocation !== 'casa_apoio') {
+      return res.status(400).json({ error: 'Informe se o paciente aguarda o carro em casa ou na Casa de Apoio.' });
     }
 
     const cleanCpf = (patientCpf || '').replace(/\D/g, '');
@@ -853,11 +863,17 @@ async function startServer() {
     if (!vehicle) {
       return res.status(404).json({ error: 'Veículo de ida não encontrado' });
     }
+    if (vehicle.inRepair) {
+      return res.status(400).json({ error: 'Este veículo está em conserto e não pode receber novos agendamentos.' });
+    }
 
     const finalReturnVehicleId = isRegulation ? vehicleId : (returnVehicleId || vehicleId);
     const returnVehicle = vehicles.find(v => v.id === finalReturnVehicleId);
     if (!returnVehicle) {
       return res.status(404).json({ error: 'Veículo de volta não encontrado' });
+    }
+    if (returnVehicle.inRepair) {
+      return res.status(400).json({ error: 'O veículo selecionado para retorno está em conserto.' });
     }
     if (!destinationCity?.trim()) {
       return res.status(400).json({ error: 'Informe a cidade de destino da viagem.' });
@@ -957,6 +973,7 @@ async function startServer() {
       patientCpf: formatCPF(cleanCpf),
       patientAddress: patientAddress?.trim() || undefined,
       patientContact: patientContact?.trim() || undefined,
+      pickupLocation: pickupLocation === 'casa' || pickupLocation === 'casa_apoio' ? pickupLocation : undefined,
       patientAge: patientAge !== undefined && patientAge !== null && patientAge !== '' ? Number(patientAge) : undefined,
       patientProblemType: patientProblemType?.trim() || undefined,
       startDate,
@@ -1011,6 +1028,9 @@ async function startServer() {
     const vehicle = DatabaseManager.getVehicles().find(item => item.id === vehicleId);
     if (!vehicle) {
       return res.status(404).json({ error: 'Veículo não encontrado.' });
+    }
+    if (vehicle.inRepair && vehicle.id !== schedule.vehicleId) {
+      return res.status(400).json({ error: 'Este veículo está em conserto e não pode receber novas destinações.' });
     }
     if (driverId && !DatabaseManager.getDrivers().some(item => item.id === driverId)) {
       return res.status(404).json({ error: 'Motorista não encontrado.' });
@@ -1067,10 +1087,13 @@ async function startServer() {
       return res.status(403).json({ error: 'Permissão negada. Apenas quem criou este agendamento ou um Administrador pode alterá-lo.' });
     }
 
-    const { patientName, patientCpf, patientAddress, patientContact, patientAge, patientProblemType, startDate, endDate, appointmentTime, destinationCity, tripType, vehicleId, returnVehicleId, driverId, returnDriverId, hospitalId, requestType, recurrentTypeDetails, companionName, companion2Name, companionPhone1, companionPhone2, isBedridden, originHospitalId, vehicleUnavailable } = req.body;
+    const { patientName, patientCpf, patientAddress, patientContact, pickupLocation, patientAge, patientProblemType, startDate, endDate, appointmentTime, destinationCity, tripType, vehicleId, returnVehicleId, driverId, returnDriverId, hospitalId, requestType, recurrentTypeDetails, companionName, companion2Name, companionPhone1, companionPhone2, isBedridden, originHospitalId, vehicleUnavailable } = req.body;
     
     if (!patientName?.trim() || !startDate || !endDate || !vehicleId || !hospitalId || !requestType) {
       return res.status(400).json({ error: 'Preencha o nome do paciente, a data, o veículo e o hospital.' });
+    }
+    if (pickupLocation !== 'casa' && pickupLocation !== 'casa_apoio') {
+      return res.status(400).json({ error: 'Informe se o paciente aguarda o carro em casa ou na Casa de Apoio.' });
     }
 
     const cleanCpf = (patientCpf || '').replace(/\D/g, '');
@@ -1106,11 +1129,17 @@ async function startServer() {
     if (!vehicle) {
       return res.status(404).json({ error: 'Veículo de ida não cadastrado' });
     }
+    if (vehicle.inRepair && vehicle.id !== existingSched.vehicleId) {
+      return res.status(400).json({ error: 'Este veículo está em conserto e não pode receber novos agendamentos.' });
+    }
 
     const finalReturnVehicleId = isRegulation ? vehicleId : (returnVehicleId || vehicleId);
     const returnVehicle = vehicles.find(v => v.id === finalReturnVehicleId);
     if (!returnVehicle) {
       return res.status(404).json({ error: 'Veículo de volta não cadastrado' });
+    }
+    if (returnVehicle.inRepair && returnVehicle.id !== (existingSched.returnVehicleId || existingSched.vehicleId)) {
+      return res.status(400).json({ error: 'O veículo selecionado para retorno está em conserto.' });
     }
     if (!destinationCity?.trim()) {
       return res.status(400).json({ error: 'Informe a cidade de destino da viagem.' });
@@ -1203,6 +1232,7 @@ async function startServer() {
     existingSched.patientCpf = formatCPF(cleanCpf);
     existingSched.patientAddress = patientAddress?.trim() || undefined;
     existingSched.patientContact = patientContact?.trim() || undefined;
+    existingSched.pickupLocation = pickupLocation === 'casa' || pickupLocation === 'casa_apoio' ? pickupLocation : undefined;
     existingSched.patientAge = patientAge !== undefined && patientAge !== null && patientAge !== '' ? Number(patientAge) : undefined;
     existingSched.patientProblemType = patientProblemType?.trim() || undefined;
     existingSched.startDate = startDate;
@@ -1269,6 +1299,9 @@ async function startServer() {
       patientName: sched.patientName,
       patientCpf: sched.patientCpf,
       patientContact: sched.patientContact,
+          patientAddress: sched.patientAddress,
+      appointmentTime: sched.appointmentTime,
+      pickupLocation: sched.pickupLocation,
       companionName: sched.companionName,
       companion2Name: sched.companion2Name,
       companionPhone1: sched.companionPhone1,
@@ -1625,6 +1658,9 @@ async function startServer() {
         patientName: sched.patientName,
         patientCpf: sched.patientCpf,
         patientContact: sched.patientContact,
+          patientAddress: sched.patientAddress,
+          appointmentTime: sched.appointmentTime,
+          pickupLocation: sched.pickupLocation,
         companionName: sched.companionName,
         companion2Name: sched.companion2Name,
         companionPhone1: sched.companionPhone1,

@@ -114,6 +114,24 @@ export default function VehiclesSection({ currentUserId, userProfile }: Vehicles
   };
 
 
+  const handleToggleRepair = async (vehicle: Vehicle) => {
+    setError(null);
+    setSuccess(null);
+    try {
+      const response = await fetch(`/api/vehicles/${vehicle.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'x-user-id': currentUserId },
+        body: JSON.stringify({ inRepair: !vehicle.inRepair })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Não foi possível atualizar a situação do veículo.');
+      setSuccess(`${vehicle.brand} ${vehicle.model}: ${data.inRepair ? 'veículo em conserto' : 'veículo em funcionamento'}.`);
+      fetchVehicles();
+    } catch (e: any) {
+      setError(e.message);
+    }
+  };
+
   const handleVehicleDrop = async (targetId: string) => {
     if (userProfile !== 'Administrador' || !draggedVehicleId || draggedVehicleId === targetId || savingOrder) return;
     const previous = vehicles;
@@ -530,6 +548,7 @@ export default function VehiclesSection({ currentUserId, userProfile }: Vehicles
                           {v.type}
                         </span>
                         <h4 className="font-bold text-slate-950 text-base mt-1.5">{v.brand} {v.model}</h4>
+                        <span className={`inline-flex mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${v.inRepair ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>{v.inRepair ? 'Veículo em conserto' : 'Veículo em funcionamento'}</span>
                       </div>
                       
                       {/* Stylized license plate and actions */}
@@ -539,6 +558,7 @@ export default function VehiclesSection({ currentUserId, userProfile }: Vehicles
                         </span>
                         {isAuthorized && (
                           <div className="flex items-center space-x-1">
+                            <button type="button" onClick={() => handleToggleRepair(v)} className={`px-2 py-1 text-[10px] font-bold rounded-lg border transition-colors ${v.inRepair ? 'text-emerald-700 bg-emerald-50 border-emerald-200 hover:bg-emerald-100' : 'text-amber-700 bg-amber-50 border-amber-200 hover:bg-amber-100'}`} title={v.inRepair ? 'Marcar como em funcionamento' : 'Marcar como em conserto'}>{v.inRepair ? 'Em funcionamento' : 'Enviar para conserto'}</button>
                             <button
                               onClick={() => handleOpenEdit(v)}
                               className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors inline-flex items-center cursor-pointer"

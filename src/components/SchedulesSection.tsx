@@ -32,6 +32,7 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
   const [patientCpf, setPatientCpf] = useState('');
   const [patientAddress, setPatientAddress] = useState('');
   const [patientContact, setPatientContact] = useState('');
+  const [pickupLocation, setPickupLocation] = useState<'casa' | 'casa_apoio' | ''>('');
   const [patientAge, setPatientAge] = useState('');
   const [patientProblemType, setPatientProblemType] = useState('');
   const [startDate, setStartDate] = useState('');
@@ -172,6 +173,7 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
     setPatientCpf('');
     setPatientAddress('');
     setPatientContact('');
+    setPickupLocation('');
     setPatientAge('');
     setPatientProblemType('');
     setStartDate('');
@@ -207,7 +209,7 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
     setSuccess(null);
 
     const finalDestinationCity = destinationCity === '__outra__' ? customDestinationCity.trim() : destinationCity;
-    if (!patientName.trim() || !startDate || !vehicleId || !hospitalSearch.trim() || !requestType || !finalDestinationCity) {
+    if (!patientName.trim() || !startDate || !vehicleId || !hospitalSearch.trim() || !requestType || !finalDestinationCity || !pickupLocation) {
       setError('Por favor, preencha o nome do paciente, a data, o veículo e o hospital.');
       return;
     }
@@ -229,6 +231,7 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
         patientCpf: formatCPF(cleanCpf),
         patientAddress: patientAddress.trim() || undefined,
         patientContact: patientContact.trim() || undefined,
+        pickupLocation,
         patientAge: patientAge.trim() ? Number(patientAge) : undefined,
         patientProblemType: patientProblemType.trim() || undefined,
         startDate,
@@ -285,6 +288,7 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
     setPatientCpf(s.patientCpf || '');
     setPatientAddress(s.patientAddress || '');
     setPatientContact(s.patientContact || '');
+    setPickupLocation(s.pickupLocation || '');
     setPatientAge(s.patientAge != null ? String(s.patientAge) : '');
     setPatientProblemType(s.patientProblemType || '');
     setStartDate(s.startDate);
@@ -814,6 +818,16 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
                       className="block w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-950 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm font-medium"
                     />
                   </div>
+                  <div className="mt-3">
+                    <label htmlFor="sched-pickup-location" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                      O paciente aguarda o carro em casa ou na Casa de Apoio? <span className="text-rose-600">*</span>
+                    </label>
+                    <select id="sched-pickup-location" required value={pickupLocation} onChange={e => setPickupLocation(e.target.value as 'casa' | 'casa_apoio' | '')} className="block w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-950 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm font-medium">
+                      <option value="">Selecione onde o paciente aguarda o carro...</option>
+                      <option value="casa">Em casa</option>
+                      <option value="casa_apoio">Na Casa de Apoio</option>
+                    </select>
+                  </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
                     <div>
                       <label htmlFor="sched-patient-age" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Idade do Paciente</label>
@@ -1153,8 +1167,8 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
                           {tripType === 'apenas_retorno' ? 'Selecione o veículo para o retorno...' : 'Selecione o veículo...'}
                         </option>
                         {vehicles.map((v) => (
-                          <option key={v.id} value={v.id}>
-                            {isAmbulance(v.type) ? '🚑 ' : ''}{v.brand} {v.model} ({v.plate}) {startDate && isVehicleBlocked(schedules, v.id, startDate, editingScheduleId) ? ' — INDISPONÍVEL' : ''} — Cap: {v.maxPassengers} pass.{isAmbulance(v.type) ? ` | 🛏️ ${v.vagasAcamados ?? 1} vaga(s) acamados` : ''}
+                          <option key={v.id} value={v.id} disabled={Boolean(v.inRepair)}>
+                            {v.inRepair ? '🔧 EM CONSERTO — ' : ''}{isAmbulance(v.type) ? '🚑 ' : ''}{v.brand} {v.model} ({v.plate}) {startDate && isVehicleBlocked(schedules, v.id, startDate, editingScheduleId) ? ' — INDISPONÍVEL' : ''} — Cap: {v.maxPassengers} pass.{isAmbulance(v.type) ? ` | 🛏️ ${v.vagasAcamados ?? 1} vaga(s) acamados` : ''}
                           </option>
                         ))}
                       </select>
@@ -1243,8 +1257,8 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
                           >
                             <option value="">Selecione o veículo para volta...</option>
                             {vehicles.map((v) => (
-                              <option key={v.id} value={v.id}>
-                                {isAmbulance(v.type) ? '🚑 ' : ''}{v.brand} {v.model} ({v.plate}) {startDate && isVehicleBlocked(schedules, v.id, startDate, editingScheduleId) ? ' — INDISPONÍVEL' : ''} — Cap: {v.maxPassengers} pass.{isAmbulance(v.type) ? ` | 🛏️ ${v.vagasAcamados ?? 1} vaga(s) acamados` : ''}
+                              <option key={v.id} value={v.id} disabled={Boolean(v.inRepair)}>
+                                {v.inRepair ? '🔧 EM CONSERTO — ' : ''}{isAmbulance(v.type) ? '🚑 ' : ''}{v.brand} {v.model} ({v.plate}) {startDate && isVehicleBlocked(schedules, v.id, startDate, editingScheduleId) ? ' — INDISPONÍVEL' : ''} — Cap: {v.maxPassengers} pass.{isAmbulance(v.type) ? ` | 🛏️ ${v.vagasAcamados ?? 1} vaga(s) acamados` : ''}
                               </option>
                             ))}
                           </select>
@@ -1569,8 +1583,8 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
                 >
                   <option value="">Todos os Veículos</option>
                   {vehicles.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.brand} {v.model} ({v.plate})
+                    <option key={v.id} value={v.id} disabled={Boolean(v.inRepair)}>
+                      {v.inRepair ? '🔧 EM CONSERTO — ' : ''}{v.brand} {v.model} ({v.plate})
                     </option>
                   ))}
                 </select>
@@ -1826,11 +1840,12 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
                             </div>
                           </div>
 
-                          {(s.patientProblemType || s.patientAddress || s.patientContact) && (
+                          {(s.patientProblemType || s.patientAddress || s.patientContact || s.pickupLocation) && (
                             <div className="p-3 bg-slate-50 border border-slate-150 rounded-xl space-y-1 text-xs mt-1">
                               {s.patientProblemType && <p className="text-slate-800 font-semibold">Tipo do problema: <span className="font-normal text-slate-600">{s.patientProblemType}</span></p>}
                               {s.patientAddress && <p className="text-slate-800 font-semibold">Endereço do paciente: <span className="font-normal text-slate-600">{s.patientAddress}</span></p>}
                               {s.patientContact && <p className="text-slate-800 font-semibold">Contato do paciente: <span className="font-normal text-slate-600">{s.patientContact}</span></p>}
+                              {s.pickupLocation && <p className="text-slate-800 font-semibold">Local de espera: <span className="font-normal text-slate-600">{s.pickupLocation === 'casa_apoio' ? 'Casa de Apoio' : 'Casa do paciente'}</span></p>}
                             </div>
                           )}
                           {(s.companionName || s.companion2Name || s.companionPhone1 || s.companionPhone2) && (
@@ -2017,7 +2032,7 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
               <div className="overflow-x-auto bg-white rounded-xl border border-slate-300 shadow-sm print:overflow-visible">
                 <table className="w-full border-collapse text-[10px] leading-tight">
                   <thead className="bg-slate-100 text-slate-800">
-                    <tr>{['Status','Data','Veículo','Motorista','Paciente','CPF do paciente','Contato 1','Acompanhante(s)','Contato 2'].map(label => <th key={label} className="border border-slate-300 px-2 py-2 text-left font-extrabold">{label}</th>)}</tr>
+                    <tr>{['Status','Data','Veículo','Motorista','Paciente','CPF do paciente','Contato do paciente','Endereço','Horário de atendimento','Local de espera','Acompanhante(s)','Contatos dos acompanhantes'].map(label => <th key={label} className="border border-slate-300 px-2 py-2 text-left font-extrabold">{label}</th>)}</tr>
                   </thead>
                   <tbody>
                     {filteredListSchedules.map(s => <tr key={`s-${s.id}`} className="break-inside-avoid">
@@ -2028,6 +2043,9 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
                       <td className="border border-slate-300 px-2 py-1.5 font-semibold">{s.patientName}</td>
                       <td className="border border-slate-300 px-2 py-1.5 whitespace-nowrap">{s.patientCpf || '—'}</td>
                       <td className="border border-slate-300 px-2 py-1.5">{s.patientContact || '—'}</td>
+                      <td className="border border-slate-300 px-2 py-1.5">{s.patientAddress || '—'}</td>
+                      <td className="border border-slate-300 px-2 py-1.5 whitespace-nowrap">{s.appointmentTime || '—'}</td>
+                      <td className="border border-slate-300 px-2 py-1.5 whitespace-nowrap">{s.pickupLocation === 'casa_apoio' ? 'Casa de Apoio' : s.pickupLocation === 'casa' ? 'Em casa' : '—'}</td>
                       <td className="border border-slate-300 px-2 py-1.5">{[s.companionName, s.companion2Name].filter(Boolean).join(' / ') || '—'}</td>
                       <td className="border border-slate-300 px-2 py-1.5">{[s.companionPhone1, s.companionPhone2].filter(Boolean).join(' / ') || '—'}</td>
                     </tr>)}
@@ -2039,6 +2057,9 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
                       <td className="border border-slate-300 px-2 py-1.5 font-semibold">{h.patientName}</td>
                       <td className="border border-slate-300 px-2 py-1.5 whitespace-nowrap">{h.patientCpf || '—'}</td>
                       <td className="border border-slate-300 px-2 py-1.5">{h.patientContact || '—'}</td>
+                      <td className="border border-slate-300 px-2 py-1.5">{h.patientAddress || '—'}</td>
+                      <td className="border border-slate-300 px-2 py-1.5 whitespace-nowrap">{h.appointmentTime || '—'}</td>
+                      <td className="border border-slate-300 px-2 py-1.5 whitespace-nowrap">{h.pickupLocation === 'casa_apoio' ? 'Casa de Apoio' : h.pickupLocation === 'casa' ? 'Em casa' : '—'}</td>
                       <td className="border border-slate-300 px-2 py-1.5">{[h.companionName, h.companion2Name].filter(Boolean).join(' / ') || '—'}</td>
                       <td className="border border-slate-300 px-2 py-1.5">{[h.companionPhone1, h.companionPhone2].filter(Boolean).join(' / ') || '—'}</td>
                     </tr>)}
@@ -2115,6 +2136,7 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
                             <button type="button" disabled={!historyDriverSelections[h.id] || savingHistoryDriverId === h.id} onClick={() => assignHistoryDriver(h.id)} className="px-3 py-2 rounded-lg bg-blue-600 text-white text-xs font-bold disabled:opacity-50">{savingHistoryDriverId === h.id ? 'Salvando...' : 'Destinar motorista'}</button>
                           </div>
                         )}
+                        {h.pickupLocation && <p className="col-span-1 md:col-span-2">Local de espera do paciente: <strong className="text-slate-800">{h.pickupLocation === 'casa_apoio' ? 'Casa de Apoio' : 'Casa do paciente'}</strong></p>}
                         <p className="col-span-1 md:col-span-2">Hospital de Tratamento: <strong className="text-slate-800">{h.hospitalName}</strong></p>
                         <p>Tipo: <span className="font-medium">{h.requestType}</span></p>
                         <p>Criado originalmente por: <span className="font-medium text-slate-755">{h.createdByUserName}</span></p>
@@ -2274,7 +2296,7 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
                 <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Veículo</label>
                 <select required value={assignmentVehicleId} onChange={e => setAssignmentVehicleId(e.target.value)} className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
                   <option value="">Selecione o veículo...</option>
-                  {vehicles.map(v => <option key={v.id} value={v.id}>{v.brand} {v.model} ({v.plate})</option>)}
+                  {vehicles.map(v => <option key={v.id} value={v.id} disabled={Boolean(v.inRepair)}>{v.inRepair ? '🔧 EM CONSERTO — ' : ''}{v.brand} {v.model} ({v.plate})</option>)}
                 </select>
               </div>
               <div>
