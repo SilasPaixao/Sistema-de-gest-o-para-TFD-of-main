@@ -209,7 +209,7 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
     setSuccess(null);
 
     const finalDestinationCity = destinationCity === '__outra__' ? customDestinationCity.trim() : destinationCity;
-    if (!patientName.trim() || !startDate || !vehicleId || !hospitalSearch.trim() || !requestType || !finalDestinationCity || !pickupLocation) {
+    if (!patientName.trim() || !startDate || !vehicleId || !hospitalSearch.trim() || !requestType || !finalDestinationCity) {
       setError('Por favor, preencha o nome do paciente, a data, o veículo e o hospital.');
       return;
     }
@@ -231,7 +231,7 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
         patientCpf: formatCPF(cleanCpf),
         patientAddress: patientAddress.trim() || undefined,
         patientContact: patientContact.trim() || undefined,
-        pickupLocation,
+        pickupLocation: pickupLocation || undefined,
         patientAge: patientAge.trim() ? Number(patientAge) : undefined,
         patientProblemType: patientProblemType.trim() || undefined,
         startDate,
@@ -820,9 +820,9 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
                   </div>
                   <div className="mt-3">
                     <label htmlFor="sched-pickup-location" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                      O paciente aguarda o carro em casa ou na Casa de Apoio? <span className="text-rose-600">*</span>
+                      O paciente aguarda o carro em casa ou na Casa de Apoio? <span className="text-slate-400">(opcional)</span>
                     </label>
-                    <select id="sched-pickup-location" required value={pickupLocation} onChange={e => setPickupLocation(e.target.value as 'casa' | 'casa_apoio' | '')} className="block w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-950 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm font-medium">
+                    <select id="sched-pickup-location" value={pickupLocation} onChange={e => setPickupLocation(e.target.value as 'casa' | 'casa_apoio' | '')} className="block w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-950 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm font-medium">
                       <option value="">Selecione onde o paciente aguarda o carro...</option>
                       <option value="casa">Em casa</option>
                       <option value="casa_apoio">Na Casa de Apoio</option>
@@ -1696,7 +1696,7 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
                   const isCreator = s.createdByUserId === currentUser.id;
                   const isAdmin = currentUser.profile === 'Administrador';
                   const isCoordinator = currentUser.profile === 'Coordenador';
-                  const canEdit = (isCreator || isAdmin) && !s.isDeletionPending;
+                  const canEdit = (isCreator || isAdmin || (isCoordinator && !s.pickupLocation)) && !s.isDeletionPending;
                   const canChangeAssignment = (isCoordinator || isAdmin) && !s.isDeletionPending;
                   const isPastReturn = s.endDate <= todayStr;
 

@@ -832,9 +832,6 @@ async function startServer() {
     if (!patientName?.trim() || !startDate || !endDate || !vehicleId || !hospitalId || !requestType) {
       return res.status(400).json({ error: 'Preencha o nome do paciente, a data, o veículo e o hospital.' });
     }
-    if (pickupLocation !== 'casa' && pickupLocation !== 'casa_apoio') {
-      return res.status(400).json({ error: 'Informe se o paciente aguarda o carro em casa ou na Casa de Apoio.' });
-    }
 
     const cleanCpf = (patientCpf || '').replace(/\D/g, '');
     if (cleanCpf && !validateCPF(cleanCpf)) {
@@ -1091,9 +1088,6 @@ async function startServer() {
     
     if (!patientName?.trim() || !startDate || !endDate || !vehicleId || !hospitalId || !requestType) {
       return res.status(400).json({ error: 'Preencha o nome do paciente, a data, o veículo e o hospital.' });
-    }
-    if (pickupLocation !== 'casa' && pickupLocation !== 'casa_apoio') {
-      return res.status(400).json({ error: 'Informe se o paciente aguarda o carro em casa ou na Casa de Apoio.' });
     }
 
     const cleanCpf = (patientCpf || '').replace(/\D/g, '');
