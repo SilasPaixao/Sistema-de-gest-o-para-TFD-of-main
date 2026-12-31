@@ -1532,22 +1532,24 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
               {(currentUser.profile === 'Coordenador' || currentUser.profile === 'Administrador') && (
                 <button id="tab-schedules-list" onClick={() => setActiveTab('listar')} className={`flex items-center space-x-2 border-b-2 py-3 px-6 text-sm font-medium transition-colors whitespace-nowrap ${activeTab === 'listar' ? 'border-blue-600 text-blue-600 font-bold' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
                   <ClipboardList className="h-4 w-4" />
-                  <span>Listar agendamentos ({filteredListSchedules.length + filteredListHistory.length})</span>
+                  <span>Listar Agendamentos ({filteredListSchedules.length + filteredListHistory.length})</span>
                 </button>
               )}
             </div>
 
-            {/* Print trigger button */}
-            <button
-              id="print-schedules-btn"
-              type="button"
-              onClick={handlePrint}
-              className="flex items-center space-x-1.5 px-4 py-2 text-xs font-bold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl shadow-sm transition-all focus:outline-none shrink-0 cursor-pointer pointer-elements-auto"
-              title="Abre as opções de impressão do sistema"
-            >
-              <Printer className="h-4 w-4 text-slate-500" />
-              <span>Imprimir Lista</span>
-            </button>
+            {/* A impressão fica disponível somente na aba de listagem. */}
+            {activeTab === 'listar' && (
+              <button
+                id="print-schedules-btn"
+                type="button"
+                onClick={handlePrint}
+                className="flex items-center space-x-1.5 px-4 py-2 text-xs font-bold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl shadow-sm transition-all focus:outline-none shrink-0 cursor-pointer pointer-elements-auto"
+                title="Abre as opções de impressão da lista de agendamentos"
+              >
+                <Printer className="h-4 w-4 text-slate-500" />
+                <span>Imprimir Lista</span>
+              </button>
+            )}
           </div>
 
           {/* Filter Controls Bar */}
