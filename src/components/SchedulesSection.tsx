@@ -1537,8 +1537,11 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
               )}
             </div>
 
-            {/* A impressão fica disponível somente na aba de listagem. */}
-            {activeTab === 'listar' && (
+          </div>
+
+          {/* A impressão fica abaixo das abas para não disputar espaço com os títulos. */}
+          {activeTab === 'listar' && (
+            <div className="flex justify-end mb-4 no-print">
               <button
                 id="print-schedules-btn"
                 type="button"
@@ -1549,8 +1552,8 @@ export default function SchedulesSection({ currentUser }: SchedulesSectionProps)
                 <Printer className="h-4 w-4 text-slate-500" />
                 <span>Imprimir Lista</span>
               </button>
-            )}
-          </div>
+            </div>
+          )}
 
           {/* Filter Controls Bar */}
           <div className="mb-6 bg-slate-50 p-4 rounded-2xl border border-slate-200 no-print">
